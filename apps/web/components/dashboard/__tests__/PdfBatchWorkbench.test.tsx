@@ -223,3 +223,79 @@ it.each([
     })
   }
 })
+
+it('requires a valid day and a compatible category before submitting corrected rows', async () => {
+  const marketRow = { ...statement.transactions[0], description: 'Market ödemesi' }
+  mockPreviews({ ...statement, transactions: [marketRow] })
+  const batch = await previewPdfImportBatch([new File(['%PDF-1.4'], 'ekstre.pdf')])
+  const onConfirm = jest.fn().mockResolvedValue(buildUploadBatchResult([{
+    id: statement.fileHash,
+    filename: 'ekstre.pdf',
+    result: confirmedStatement,
+  }]))
+  render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={onConfirm} onDiscard={jest.fn()} />)
+  const date = screen.getByLabelText('Tarih')
+  const type = screen.getByRole('combobox', { name: 'Tip' })
+  const category = screen.getByRole('combobox', { name: 'Kategori' })
+  const confirm = screen.getByTestId('pdf-import-confirm')
+  fireEvent.change(date, { target: { value: '' } })
+  fireEvent.change(type, { target: { value: 'income' } })
+
+  expect(date).toHaveAttribute('aria-invalid', 'true')
+  expect(category).toHaveValue('')
+  expect(category).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.queryByRole('option', { name: 'Market' })).not.toBeInTheDocument()
+  fireEvent.click(confirm)
+  expect(screen.getByText(/Kaydetmeden önce işaretli tarih/)).toBeVisible()
+  expect(onConfirm).not.toHaveBeenCalled()
+
+  fireEvent.change(date, { target: { value: '2026-10-03' } })
+  fireEvent.change(category, { target: { value: 'salary' } })
+  expect(screen.getByText('3 Eki 2026 · Gelir')).toBeVisible()
+  fireEvent.click(confirm)
+  await waitFor(() => expect(screen.getByText('Kaydedilebilecek dosya kalmadı.')).toBeVisible())
+  expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({
+    transactions: [expect.objectContaining({
+      date: '2026-10-03', type: 'income', categoryId: 'salary', categoryLabel: 'Maaş',
+    })],
+  })])
+})
+
+it.each([
+  ['transfer', 'Transfer'],
+  ['custom-refund', 'İade'],
+])('shows the existing category %s without altering the row', async (categoryId, categoryLabel) => {
+  mockPreviews({
+    ...statement,
+    transactions: [{ ...statement.transactions[0], categoryId, categoryLabel }],
+  })
+  const batch = await previewPdfImportBatch([new File(['%PDF-1.4'], 'ekstre.pdf')])
+  render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={jest.fn()} onDiscard={jest.fn()} />)
+  const category = screen.getByRole('combobox', { name: 'Kategori' })
+  expect(category).toHaveDisplayValue(categoryLabel)
+  if (categoryId === 'transfer') {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tip' }), { target: { value: 'income' } })
+    expect(category).toHaveValue('transfer')
+  }
+})
+
+it('only offers shared categories when selected rows have different types', async () => {
+  mockPreviews({
+    ...statement,
+    transactions: [
+      statement.transactions[0],
+      { ...statement.transactions[0], id: 'income-row', description: 'Maaş', type: 'income', categoryId: 'salary', categoryLabel: 'Maaş' },
+    ],
+  })
+  const batch = await previewPdfImportBatch([new File(['%PDF-1.4'], 'ekstre.pdf')])
+  render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={jest.fn()} onDiscard={jest.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Tumunu sec' }))
+
+  const bulkCategory = screen.getByRole('combobox', { name: 'Toplu kategori sec' })
+  expect(Array.from((bulkCategory as HTMLSelectElement).options, ({ value }) => value)).toEqual(['', 'transfer'])
+  fireEvent.change(bulkCategory, { target: { value: 'transfer' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Kategori uygula' }))
+  for (const select of screen.getAllByRole('combobox', { name: 'Kategori' })) {
+    expect(select).toHaveValue('transfer')
+  }
+})
