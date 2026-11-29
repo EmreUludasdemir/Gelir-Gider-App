@@ -15,6 +15,10 @@ interface PdfImportBatchReviewProps {
 
 export function PdfImportBatchReview({ result, language, reviewInProgress }: PdfImportBatchReviewProps) {
   const unverified = language === 'tr' ? 'Kayıt durumu belirsiz' : 'Save status unknown'
+  const duplicate = language === 'tr' ? 'Yinelenen' : 'Duplicate'
+  const alreadySaved = language === 'tr'
+    ? 'Bu PDF daha önce kaydedilmiş. Bu denemede yeni satır eklenmedi.'
+    : 'This PDF was already saved. This attempt added no rows.'
 
   const analysis = useMemo(() => {
     const transactions = result.transactions
@@ -194,9 +198,11 @@ export function PdfImportBatchReview({ result, language, reviewInProgress }: Pdf
                     <div>
                       <p className="font-semibold text-foreground">{item.filename}</p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        {item.canRetry === false
+                        {item.outcomeUnknown
                           ? unverified
-                          : `${item.result.totalSaved}/${item.result.totalParsed} satir kaydedildi · ${item.result.lowConfidenceCount} review`}
+                          : item.result.duplicate
+                            ? alreadySaved
+                            : `${item.result.totalSaved}/${item.result.totalParsed} satir kaydedildi · ${item.result.lowConfidenceCount} review`}
                       </p>
                     </div>
                     <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${
@@ -206,7 +212,7 @@ export function PdfImportBatchReview({ result, language, reviewInProgress }: Pdf
                           ? 'border-success/25 bg-success/10 text-success'
                           : 'border-destructive/20 bg-destructive/10 text-destructive'
                     }`}>
-                      {item.result.duplicate ? 'Duplicate' : item.result.success ? 'Kaydedildi' : 'Hata'}
+                      {item.result.duplicate ? duplicate : item.result.success ? 'Kaydedildi' : 'Hata'}
                     </span>
                   </div>
                   {item.result.errors.length > 0 && (

@@ -14,7 +14,7 @@ async function waitForBankConnectionsPage(page: any) {
 test.beforeEach(async ({ page }, testInfo) => {
   const ignoredPatterns: (string | RegExp)[] = []
 
-  if (testInfo.title.includes('successful pdf upload')) {
+  if (/successful pdf upload|retries an unverified PDF save/.test(testInfo.title)) {
     ignoredPatterns.push(/status of 503 \(Service Unavailable\)/)
   }
 
@@ -133,6 +133,71 @@ test.describe('PDF Upload Review', () => {
     await expect(page.getByText('Toplu import review hazir')).toBeVisible()
     await expect(page.getByText('Dosya bazli kalite sinyali')).toBeVisible()
     await expect(page.getByRole('heading', { name: /PDF ar[şs]ivi \(4\)/i })).toBeVisible()
+  })
+
+  test('retries an unverified PDF save with the original edits', async ({ page }) => {
+    const requests: Array<{ fileHash: string; transactions: Array<{ description: string }> }> = []
+    await page.route('**/uploads/pdf/preview', (route) => route.fulfill({
+      json: {
+        success: true,
+        confirmationMode: 'atomic-v1',
+        fileHash: 'atomic-test-hash',
+        totalParsed: 1,
+        lowConfidenceCount: 0,
+        errors: [],
+        transactions: [{
+          id: 'statement-row',
+          date: '2026-10-02',
+          description: 'Test işlemi',
+          amount: 75,
+          currency: 'TRY',
+          type: 'expense',
+          categoryId: 'market',
+          categoryLabel: 'Market',
+          confidence: 95,
+          tags: [],
+        }],
+      },
+    }))
+    await page.route('**/uploads/pdf/confirm/atomic', (route) => {
+      requests.push(route.request().postDataJSON())
+      return requests.length === 1
+        ? route.fulfill({ status: 503, json: { message: 'Save status unknown' } })
+        : route.fulfill({
+            json: {
+              success: false,
+              duplicate: true,
+              totalParsed: 1,
+              totalSaved: 0,
+              lowConfidenceCount: 0,
+              errors: [],
+              transactions: [],
+            },
+          })
+    })
+
+    await page.setInputFiles('#pdf-file-input', {
+      name: 'ekstre.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4 test file'),
+    })
+    await page.getByTestId('pdf-upload-submit').click()
+    const workbench = page.getByTestId('pdf-import-workbench')
+    const description = workbench.getByRole('textbox', { name: 'Aciklama' })
+    await description.fill('Düzeltilmiş açıklama')
+    await workbench.getByTestId('pdf-import-confirm').click()
+
+    await expect(workbench.getByText(/Kayıt sonucu doğrulanamadı/)).toBeVisible()
+    await expect(description).toBeDisabled()
+    await expect(description).toHaveValue('Düzeltilmiş açıklama')
+    await workbench.getByRole('button', { name: 'Başarısız dosyaları yeniden dene' }).click()
+
+    await expect(workbench).toHaveCount(0)
+    await expect(page.getByText('Bu PDF daha önce kaydedilmiş. Bu denemede yeni satır eklenmedi.')).toBeVisible()
+    expect(requests).toHaveLength(2)
+    expect(requests[0].fileHash).toBe('atomic-test-hash')
+    expect(requests[0].transactions[0].description).toBe('Düzeltilmiş açıklama')
+    expect(requests[1]).toEqual(requests[0])
   })
 })
 

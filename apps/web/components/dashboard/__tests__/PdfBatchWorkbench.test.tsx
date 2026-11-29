@@ -164,3 +164,62 @@ it('preserves edited rows and retries only rejections received before saving', a
   ])
   expect(JSON.parse(fetchMock.mock.calls[3][1].body).transactions[0].description).toBe('Düzeltilmiş açıklama')
 })
+
+it.each([
+  ['the first request rolled back', confirmedStatement],
+  ['the first request saved the file', { ...confirmedStatement, success: false, duplicate: true, totalSaved: 0 }],
+])('retries the same atomic request when %s', async (_, result) => {
+  const fetchMock = mockPreviews({ ...statement, confirmationMode: 'atomic-v1' })
+  const batch = await previewPdfImportBatch([new File(['%PDF-1.4'], 'ekstre.pdf')])
+  fetchMock.mockClear()
+  fetchMock
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: new Headers(),
+      json: async () => ({ message: 'Rate limited' }),
+    })
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      headers: new Headers(),
+      json: async () => ({ message: 'Not found' }),
+    })
+    .mockResolvedValueOnce({ ok: true, status: 200, json: async () => result })
+
+  render(<PdfBatchWorkbench batch={batch} language="en" onConfirm={confirmPdfImportBatch} onDiscard={jest.fn()} />)
+  const confirm = screen.getByTestId('pdf-import-confirm')
+  const description = screen.getByRole('textbox', { name: 'Aciklama' })
+  fireEvent.change(description, { target: { value: 'Retained correction' } })
+  fireEvent.click(confirm)
+
+  await waitFor(() => expect(screen.getByText('The save outcome is unknown. You can safely retry with the same edits.')).toBeVisible())
+  expect(description).toHaveValue('Retained correction')
+  expect(description).toBeDisabled()
+
+  fireEvent.click(confirm)
+  await waitFor(() => expect(confirm).toBeEnabled())
+  expect(screen.getByText('The save outcome is unknown. You can safely retry with the same edits.')).toBeVisible()
+  expect(description).toBeDisabled()
+
+  fireEvent.click(confirm)
+  await waitFor(() => expect(confirm).toBeEnabled())
+  expect(screen.getByText('The save outcome is unknown. You can safely retry with the same edits.')).toBeVisible()
+
+  fireEvent.click(confirm)
+  await waitFor(() => expect(screen.getByText('There are no files left to save.')).toBeVisible())
+  expect(confirm).toBeDisabled()
+  expect(fetchMock).toHaveBeenCalledTimes(4)
+  for (const [url, request] of fetchMock.mock.calls) {
+    expect(url).toMatch(/\/uploads\/pdf\/confirm\/atomic$/)
+    expect(request.body).toBe(fetchMock.mock.calls[0][1].body)
+    expect(JSON.parse(request.body)).toEqual({
+      filename: 'ekstre.pdf',
+      fileHash: statement.fileHash,
+      fileSize: 8,
+      totalParsed: 1,
+      transactions: [{ ...statement.transactions[0], description: 'Retained correction' }],
+    })
+  }
+})

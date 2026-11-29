@@ -396,8 +396,8 @@ export const previewPdfImport = async (file: File): Promise<UploadPreview> => {
   return res.json();
 };
 
-export const confirmPdfImport = (data: ConfirmPdfUploadPayload) =>
-  fetchApi<UploadResult>('/uploads/pdf/confirm', {
+export const confirmPdfImport = (data: ConfirmPdfUploadPayload, mode?: PdfConfirmationMode) =>
+  fetchApi<UploadResult>(mode === 'atomic-v1' ? '/uploads/pdf/confirm/atomic' : '/uploads/pdf/confirm', {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -491,14 +491,15 @@ export async function previewPdfImportBatch(
 }
 
 export async function confirmPdfImportBatch(
-  payloads: ConfirmPdfUploadPayload[],
+  payloads: BatchPdfConfirmation[],
   onProgress?: (completed: number, total: number) => void,
 ): Promise<UploadBatchResult> {
   const fileResults: UploadBatchResultItem[] = []
 
-  for (const [index, payload] of payloads.entries()) {
+  for (const [index, { confirmationMode, previousOutcomeUnknown, ...payload }] of payloads.entries()) {
+    const supportsSafeRetry = confirmationMode === 'atomic-v1'
     try {
-      const result = await confirmPdfImport(payload)
+      const result = await confirmPdfImport(payload, confirmationMode)
       if (typeof result?.success !== 'boolean') {
         throw new Error('PDF confirmation outcome could not be verified')
       }
@@ -508,11 +509,13 @@ export async function confirmPdfImportBatch(
         result,
       })
     } catch (error) {
+      // A rejection before writing does not resolve an earlier attempt with an unknown outcome.
+      const rejectedBeforeWrite = error instanceof ApiError && [400, 401, 403, 429].includes(error.status)
       fileResults.push({
         id: payload.fileHash,
         filename: payload.filename,
-        // These responses reject the request before the confirmation writes any rows.
-        canRetry: error instanceof ApiError && [400, 401, 403, 429].includes(error.status),
+        canRetry: supportsSafeRetry || rejectedBeforeWrite,
+        outcomeUnknown: previousOutcomeUnknown === true || !rejectedBeforeWrite,
         result: {
           success: false,
           filename: payload.filename,
@@ -681,8 +684,11 @@ export interface UploadPreviewTransaction {
   isPossibleDuplicate?: boolean;
 }
 
+export type PdfConfirmationMode = 'atomic-v1';
+
 export interface UploadPreview {
   success: boolean;
+  confirmationMode?: PdfConfirmationMode;
   duplicate?: boolean;
   filename: string;
   fileHash: string;
@@ -700,6 +706,11 @@ export interface ConfirmPdfUploadPayload {
   fileSize: number;
   totalParsed: number;
   transactions: UploadPreviewTransaction[];
+}
+
+export interface BatchPdfConfirmation extends ConfirmPdfUploadPayload {
+  confirmationMode?: PdfConfirmationMode;
+  previousOutcomeUnknown?: boolean;
 }
 
 export interface UploadBatchPreviewItem {
@@ -723,6 +734,7 @@ export interface UploadBatchResultItem {
   id: string;
   filename: string;
   canRetry?: boolean;
+  outcomeUnknown?: boolean;
   result: UploadResult;
 }
 

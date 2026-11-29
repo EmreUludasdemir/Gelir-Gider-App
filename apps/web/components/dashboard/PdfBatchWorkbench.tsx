@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import {
-  ConfirmPdfUploadPayload,
+  BatchPdfConfirmation,
   isActionablePdfPreview,
   UploadBatchPreview,
   UploadBatchPreviewItem,
@@ -36,7 +36,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 interface PdfBatchWorkbenchProps {
   batch: UploadBatchPreview
   language: Locale
-  onConfirm: (payloads: ConfirmPdfUploadPayload[]) => Promise<UploadBatchResult>
+  onConfirm: (payloads: BatchPdfConfirmation[]) => Promise<UploadBatchResult>
   onDiscard: () => void
 }
 
@@ -246,6 +246,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     retryStatus: 'Yeniden denenebilir',
     retryNotice: 'Bu ekstre kaydedilmedi. Düzeltmeleriniz hazır. Yeniden deneyebilirsiniz.',
     uncertainStatus: 'Kayıt durumu belirsiz',
+    safeRetryNotice: 'Kayıt sonucu doğrulanamadı. Aynı düzeltmelerle güvenle yeniden deneyebilirsiniz.',
     uncertainNotice: 'Bu ekstrenin kayıt sonucu doğrulanamadı. Düzeltmeleriniz bu ekranda duruyor. Yeniden yüklemeden önce PDF arşivindeki işlemleri kontrol edin.',
 
   } : {
@@ -258,6 +259,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     retryStatus: 'Ready to retry',
     retryNotice: 'This statement was not saved. Your edits are still here and you can try again.',
     uncertainStatus: 'Save status unknown',
+    safeRetryNotice: 'The save outcome is unknown. You can safely retry with the same edits.',
     uncertainNotice: 'We could not verify the outcome for this statement. Your edits are still here. Check the PDF archive before uploading it again.',
 
   }
@@ -310,6 +312,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   }, [items, selectedItemId])
 
   const activeFailure = activeItem && confirmationFailures.get(activeItem.preview.fileHash)
+  const retryWithSameEdits = activeFailure?.outcomeUnknown === true && activeFailure.canRetry === true
 
   const itemInsights = useMemo(
     () =>
@@ -621,6 +624,8 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       fileSize: item.preview.fileSize,
       totalParsed: item.preview.totalParsed,
       transactions: item.preview.transactions,
+      confirmationMode: item.preview.confirmationMode,
+      previousOutcomeUnknown: confirmationFailures.get(item.preview.fileHash)?.outcomeUnknown,
     }))
 
     if (payloads.length === 0) {
@@ -749,7 +754,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                             : 'border-success/25 bg-success/10 text-success'
                       }`}>
                         {failure
-                          ? (failure.canRetry ? copy.retryStatus : copy.uncertainStatus)
+                          ? (failure.outcomeUnknown ? copy.uncertainStatus : copy.retryStatus)
                           : !item.preview.success && !item.preview.duplicate
                           ? 'Hata'
                           : item.preview.duplicate
@@ -861,10 +866,12 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                 </div>
               </div>
             ) : (
-              <div className="rounded-[26px] border border-border/70 bg-background/80 p-5">
+              <fieldset disabled={retryWithSameEdits} className="min-w-0 rounded-[26px] border border-border/70 bg-background/80 p-5">
                 {activeFailure && (
                   <p role="status" className="mb-4 rounded-2xl border border-warning/25 bg-warning/10 p-4 text-sm text-foreground">
-                    {activeFailure.canRetry ? copy.retryNotice : copy.uncertainNotice}
+                    {retryWithSameEdits
+                      ? copy.safeRetryNotice
+                      : activeFailure.outcomeUnknown ? copy.uncertainNotice : copy.retryNotice}
                   </p>
                 )}
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1121,7 +1128,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                     </div>
                   ))}
                 </div>
-              </div>
+              </fieldset>
             )
           ) : null}
 
@@ -1148,7 +1155,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       </div>
 
       {/* Floating Bulk Actions Toolbar */}
-      {selectedCount > 0 && (
+      {selectedCount > 0 && !retryWithSameEdits && (
         <div className="sticky bottom-4 z-20 mx-auto max-w-3xl animate-fade-in">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-card/95 dark:bg-card/80 backdrop-blur-xl p-4 shadow-[0_16px_40px_rgba(15,76,92,0.18)]">
             <div className="flex items-center gap-3">
