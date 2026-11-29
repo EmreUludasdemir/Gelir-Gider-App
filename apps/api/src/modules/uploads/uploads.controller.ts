@@ -39,10 +39,13 @@ export class UploadsController {
       throw new BadRequestException('No file provided');
     }
 
-    return this.uploadsService.previewPdf(user.id, file);
+    const preview = await this.uploadsService.previewPdf(user.id, file);
+    return { ...preview, confirmationMode: 'atomic-v1' as const };
   }
 
-  @Post('pdf/confirm')
+  // Older API versions do not serve the atomic route, so a mixed rollout cannot
+  // send a retryable request through the legacy write path.
+  @Post(['pdf/confirm', 'pdf/confirm/atomic'])
   @HttpCode(HttpStatus.OK)
   async confirmPdfUpload(@User() user: JwtPayload, @Body() body: ConfirmPdfUploadDto) {
     return this.uploadsService.confirmPdfUpload(user.id, body);

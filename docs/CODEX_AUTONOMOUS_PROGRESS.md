@@ -25,3 +25,11 @@
 - Implemented: report invalid rows by position and submit valid rows together. An entirely invalid statement stays eligible for correction. A database write failure rolls back the whole confirmation, and the losing request in a concurrent confirmation receives the existing duplicate response. Post-commit cache and notification errors do not change the result of the import.
 - Verification: API build and 514 Jest tests passed. API lint reported two existing warnings and no errors. A disposable PostgreSQL 16 integration check verified rollback of earlier writes, exactly one commit across concurrent retries, and independence between users. Browser E2E was outside the API verification.
 - Next: let the workbench retry an unverified result after this server change is deployed. Keep the API and web changes compatible during rollout. Verify the browser smoke flow in CI.
+
+## 2026-11-29 — Safe retry after an unverified save (BG-001)
+
+- Baseline: default branch at `c29a20d`, drafts #10–#13 open. Last applicable CI/CD passed and the separate E2E workflow failed. This change builds on #13.
+- Decision: preserve the file hash and exact edited rows when the client cannot verify a save. The API advertises an atomic confirmation route in its preview response. A mixed rollout may reject that route, but the web client keeps the retry on the atomic route. [Stripe's guidance on retrying an unverified request](https://docs.stripe.com/error-low-level#network-errors) informed the request replay behavior.
+- Implemented: preserve the unresolved status across subsequent pre-write rejections and keep the original edits read-only until the API confirms a save or an existing import. The summary distinguishes an already recorded file from new rows. Older API responses retain the conservative retry behavior.
+- Verification: API and web builds passed, web lint passed, and API lint had two existing warnings. All 517 API and 34 web Jest tests passed. Both PDF Playwright tests passed in Chromium with mocked API responses, including recovery when the first request already wrote the file. Coverage includes the HTTP route contract, mixed-version responses, and replay of identical edited rows.
+- Next: get import browser coverage running on the integration target, then validate row-level corrections and date/type changes under BG-002.

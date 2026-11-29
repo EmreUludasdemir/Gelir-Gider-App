@@ -72,7 +72,7 @@ export default function UploadPage() {
     }
 
     // Refresh failures should never turn a completed confirmation into a retry.
-    void Promise.allSettled(batchResult.totalSaved > 0
+    void Promise.allSettled(batchResult.totalSaved > 0 || batchResult.duplicateFiles > 0
       ? [refreshAll(), refreshPdfTransactions()]
       : [refreshPdfTransactions()])
     return batchResult
