@@ -27,11 +27,11 @@ import {
   UploadPreviewTransaction,
 } from '@/lib/api'
 import type { Locale } from '@/lib/i18n'
-import { CATEGORIES } from '@/lib/categories'
+import { CATEGORIES, getCategoryById } from '@/lib/categories'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency } from '@/lib/utils'
 
 interface PdfBatchWorkbenchProps {
   batch: UploadBatchPreview
@@ -85,7 +85,33 @@ function normalizeMerchantKey(description: string) {
     .join(' ')
 }
 
-function getSuggestionForDescription(description: string) {
+function matchesTransactionType(category: typeof CATEGORIES[number], type: UploadPreviewTransaction['type']) {
+  return category.type === type || category.type === 'both'
+}
+
+function needsCategory(row: UploadPreviewTransaction) {
+  const category = getCategoryById(row.categoryId)
+  return !row.categoryId || !row.categoryLabel || (category !== undefined && !matchesTransactionType(category, row.type))
+}
+
+function statementCategoryOptions(row: UploadPreviewTransaction) {
+  const options: Array<{ value: string; label: string }> = CATEGORIES
+    .filter((category) => matchesTransactionType(category, row.type))
+    .map((category) => ({ value: category.id, label: category.label }))
+  if (!needsCategory(row) && !getCategoryById(row.categoryId)) {
+    options.unshift({ value: row.categoryId, label: row.categoryLabel })
+  }
+  return options
+}
+
+function statementDay(date: string): string {
+  const day = date.slice(0, 10)
+  if (!/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day)) return ''
+  const utc = new Date(day)
+  return Number.isFinite(utc.getTime()) && utc.toISOString().slice(0, 10) === day ? day : ''
+}
+
+function getSuggestionForDescription(description: string, type: UploadPreviewTransaction['type']) {
   const rule = CATEGORY_RULES.find((candidate) =>
     candidate.matchers.some((matcher) => matcher.test(description)),
   )
@@ -94,8 +120,8 @@ function getSuggestionForDescription(description: string) {
     return null
   }
 
-  const category = CATEGORIES.find((candidate) => candidate.id === rule.categoryId)
-  if (!category) {
+  const category = getCategoryById(rule.categoryId)
+  if (!category || !matchesTransactionType(category, type)) {
     return null
   }
 
@@ -139,7 +165,7 @@ function buildRowInsights(rows: UploadPreviewTransaction[]) {
     const merchantKey = normalizeMerchantKey(row.description)
     const duplicateKey = `${row.date.slice(0, 10)}-${merchantKey}-${row.type}`
     const selectedCategory = CATEGORIES.find((candidate) => candidate.id === row.categoryId)
-    const suggestion = getSuggestionForDescription(row.description)
+    const suggestion = getSuggestionForDescription(row.description, row.type)
     const absoluteAmount = Math.abs(Number(row.amount || 0))
 
     if (confidence < 60) {
@@ -242,6 +268,10 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     previouslyImported: 'Bu ekstre daha önce içe aktarıldı.',
     skipped: 'Yinelenen ve hatalı dosyalar kaydetme sırasında atlanır.',
     noFiles: 'Kaydedilebilecek dosya kalmadı.',
+    chooseCategory: 'Kategori seçin',
+    categoryRequired: 'İşlem türüne uygun bir kategori seçin.',
+    dateRequired: 'Geçerli bir işlem tarihi girin.',
+    invalidRows: 'Kaydetmeden önce işaretli tarih ve kategori alanlarını düzeltin.',
     retry: 'Başarısız dosyaları yeniden dene',
     retryStatus: 'Yeniden denenebilir',
     retryNotice: 'Bu ekstre kaydedilmedi. Düzeltmeleriniz hazır. Yeniden deneyebilirsiniz.',
@@ -255,6 +285,10 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     previouslyImported: 'This statement has already been imported.',
     skipped: 'Duplicate and failed files are skipped when saving.',
     noFiles: 'There are no files left to save.',
+    chooseCategory: 'Choose a category',
+    categoryRequired: 'Choose a category for this transaction type.',
+    dateRequired: 'Enter a valid transaction date.',
+    invalidRows: 'Correct the marked dates and categories before saving.',
     retry: 'Retry failed files',
     retryStatus: 'Ready to retry',
     retryNotice: 'This statement was not saved. Your edits are still here and you can try again.',
@@ -263,6 +297,11 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     uncertainNotice: 'We could not verify the outcome for this statement. Your edits are still here. Check the PDF archive before uploading it again.',
 
   }
+
+  const formatStatementDay = useMemo(() => new Intl.DateTimeFormat(
+    language === 'tr' ? 'tr-TR' : 'en-US',
+    { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' },
+  ), [language])
 
   useEffect(() => {
     const memory = loadCategoryMemory()
@@ -275,7 +314,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
           const mKey = normalizeMerchantKey(row.description)
           if (memory[mKey] && memory[mKey] !== row.categoryId) {
             const cat = CATEGORIES.find(c => c.id === memory[mKey])
-            if (cat) {
+            if (cat && matchesTransactionType(cat, row.type)) {
               return {
                 ...row,
                 categoryId: memory[mKey],
@@ -468,13 +507,18 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
               }
 
               if (key === 'categoryId') {
-                const category = CATEGORIES.find((candidate) => candidate.id === value)
-                saveCategoryMemory(normalizeMerchantKey(row.description), String(value))
-                return {
-                  ...row,
-                  categoryId: String(value),
-                  categoryLabel: category?.label || row.categoryLabel,
-                }
+                const category = getCategoryById(String(value))
+                if (!category || !matchesTransactionType(category, row.type)) return row
+                saveCategoryMemory(normalizeMerchantKey(row.description), category.id)
+                return { ...row, categoryId: category.id, categoryLabel: category.label }
+              }
+
+              if (key === 'type') {
+                if (value !== 'income' && value !== 'expense') return row
+                const category = getCategoryById(row.categoryId)
+                return category && matchesTransactionType(category, value)
+                  ? { ...row, type: value }
+                  : { ...row, type: value, categoryId: '', categoryLabel: '' }
               }
 
               return {
@@ -554,9 +598,15 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     setSelectedRowIds(new Set())
   }
 
+  const selectedRows = activeItem?.preview.transactions.filter(({ id }) => selectedRowIds.has(id)) ?? []
+  const bulkCategories = CATEGORIES.filter((category) =>
+    selectedRows.every(({ type }) => matchesTransactionType(category, type)),
+  )
+  const bulkCategory = bulkCategories.find((category) => category.id === bulkCategoryId)
+
   const applyCategoryToSelected = () => {
-    if (!activeItem || selectedRowIds.size === 0 || !bulkCategoryId) return
-    const category = CATEGORIES.find((candidate) => candidate.id === bulkCategoryId)
+    if (!activeItem || selectedRows.length === 0) return
+    const category = bulkCategory
     if (!category) return
     setItems((current) =>
       current.map((item) => {
@@ -567,8 +617,8 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
             ...item.preview,
             transactions: item.preview.transactions.map((row) => {
               if (!selectedRowIds.has(row.id)) return row
-              saveCategoryMemory(normalizeMerchantKey(row.description), bulkCategoryId)
-              return { ...row, categoryId: bulkCategoryId, categoryLabel: category.label }
+              saveCategoryMemory(normalizeMerchantKey(row.description), category.id)
+              return { ...row, categoryId: category.id, categoryLabel: category.label }
             }),
           },
         }
@@ -595,7 +645,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
             ...item.preview,
             transactions: item.preview.transactions.map((row) => {
               const insight = itemInsights[item.id]?.[row.id]
-              if (insight?.merchantKey !== merchantKey) {
+              if (insight?.merchantKey !== merchantKey || insight.suggestedCategoryId !== categoryId) {
                 return row
               }
 
@@ -617,6 +667,16 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
 
   const handleConfirm = async () => {
     if (saving) return
+
+    const invalidItem = actionableItems.find(({ preview }) =>
+      preview.transactions.some((row) => !statementDay(row.date) || needsCategory(row)),
+    )
+    if (invalidItem) {
+      setSelectedItemId(invalidItem.id)
+      setShowOnlyLowConfidence(false)
+      setError(copy.invalidRows)
+      return
+    }
 
     const payloads = actionableItems.map((item) => ({
       filename: item.preview.filename,
@@ -1002,7 +1062,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                           </button>
                           <div>
                             <p className="font-semibold text-foreground">{row.description}</p>
-                            <p className="mt-1 text-sm text-muted-foreground">{formatDate(row.date)} · {row.type === 'expense' ? 'Gider' : 'Gelir'}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">{statementDay(row.date) ? formatStatementDay.format(new Date(statementDay(row.date))) : '—'} · {row.type === 'expense' ? 'Gider' : 'Gelir'}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
@@ -1095,7 +1155,8 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                         <Input
                           label="Tarih"
                           type="date"
-                          value={row.date.slice(0, 10)}
+                          value={statementDay(row.date)}
+                          error={statementDay(row.date) ? undefined : copy.dateRequired}
                           onChange={(event) => handleRowChange(activeItem.id, row.id, 'date', event.target.value)}
                         />
                         <Input
@@ -1117,13 +1178,15 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                         />
                         <Select
                           label="Kategori"
-                          value={row.categoryId}
+                          value={needsCategory(row) ? '' : row.categoryId}
+                          error={needsCategory(row) ? copy.categoryRequired : undefined}
                           onChange={(event) => handleRowChange(activeItem.id, row.id, 'categoryId', event.target.value)}
-                          options={CATEGORIES.filter((category) => category.type === row.type || category.type === 'both').map((category) => ({
-                            value: category.id,
-                            label: category.label,
-                          }))}
-                        />
+                        >
+                          <option value="" disabled>{copy.chooseCategory}</option>
+                          {statementCategoryOptions(row).map(({ value, label }) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
+                        </Select>
                       </div>
                     </div>
                   ))}
@@ -1175,13 +1238,13 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
               <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-background/80 px-2 py-1">
                 <Tags className="h-4 w-4 text-muted-foreground" />
                 <select
-                  value={bulkCategoryId}
+                  value={bulkCategory?.id ?? ''}
                   onChange={(e) => setBulkCategoryId(e.target.value)}
                   className="bg-transparent text-sm font-medium text-foreground outline-none min-w-[120px]"
                   aria-label="Toplu kategori sec"
                 >
                   <option value="">Kategori sec...</option>
-                  {CATEGORIES.map((cat) => (
+                  {bulkCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>{cat.emoji} {cat.label}</option>
                   ))}
                 </select>
@@ -1189,7 +1252,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
               <Button
                 variant="outline"
                 onClick={applyCategoryToSelected}
-                disabled={!bulkCategoryId}
+                disabled={!bulkCategory}
                 className="h-9 text-xs font-semibold"
               >
                 Kategori uygula
@@ -1208,7 +1271,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       )}
 
       {error && (
-        <div className="rounded-2xl border border-destructive/25 bg-destructive/10 p-4 text-sm font-medium text-destructive">
+        <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/10 p-4 text-sm font-medium text-destructive">
           {error}
         </div>
       )}

@@ -49,6 +49,9 @@ Each item includes:
   - deleted rows are excluded from final save
   - final review summarizes saved rows and review-needed rows
 
+- Verified in the web workbench: invalid or empty dates and category/type mismatches prevent submission. A type change keeps a category only if it is valid for the new type. Existing custom categories remain available until the row type changes.
+- Remaining: validate edited amount input, including empty and locale-formatted values.
+
 ### BG-003 - Parse Confidence and Review Signals
 - Priority: `P0`
 - Impact: high

@@ -33,3 +33,11 @@
 - Implemented: preserve the unresolved status across subsequent pre-write rejections and keep the original edits read-only until the API confirms a save or an existing import. The summary distinguishes an already recorded file from new rows. Older API responses retain the conservative retry behavior.
 - Verification: API and web builds passed, web lint passed, and API lint had two existing warnings. All 517 API and 34 web Jest tests passed. Both PDF Playwright tests passed in Chromium with mocked API responses, including recovery when the first request already wrote the file. Coverage includes the HTTP route contract, mixed-version responses, and replay of identical edited rows.
 - Next: get import browser coverage running on the integration target, then validate row-level corrections and date/type changes under BG-002.
+
+## 2026-11-29 — PDF preview date and category validation (BG-002)
+
+- Baseline: default branch at `c29a20d`, drafts #10–#14 open. The most recent eligible CI/CD passed and its separate E2E workflow failed. This change builds on #14.
+- Decision: treat the statement date as a calendar day and require a compatible category before sending edited rows. [MDN date-input reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/date) documents the date-only value. [YNAB transaction review](https://support.ynab.com/en_us/getting-started-transactions-and-categories-SJejV3szx) informed explicit category review.
+- Implemented: clearing an input date keeps the editor usable and identifies the required field. Dates display consistently across time zones. Changing transaction type clears incompatible categories. Suggestions, remembered categories, and bulk choices respect the selected transaction types. Existing custom categories remain visible until the user changes a row's type.
+- Verification: web lint, TypeScript through production build, and all 38 Jest tests passed. Both Chromium PDF Playwright tests passed with mocked API responses and the America/Los_Angeles time zone.
+- Next: validate edited amounts and improve the workflow for repairing unresolved rows. The stacked PRs still need integration coverage in GitHub Actions.

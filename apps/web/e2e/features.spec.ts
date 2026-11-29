@@ -92,6 +92,8 @@ test.describe('Bank Connections', () => {
 })
 
 test.describe('PDF Upload Review', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' })
+
   test.beforeEach(async ({ page }) => {
     await seedAuthenticatedSession(page)
     await mockAppRoutes(page)
@@ -136,7 +138,10 @@ test.describe('PDF Upload Review', () => {
   })
 
   test('retries an unverified PDF save with the original edits', async ({ page }) => {
-    const requests: Array<{ fileHash: string; transactions: Array<{ description: string }> }> = []
+    const requests: Array<{
+      fileHash: string
+      transactions: Array<{ description: string; date: string; type: string; categoryId: string }>
+    }> = []
     await page.route('**/uploads/pdf/preview', (route) => route.fulfill({
       json: {
         success: true,
@@ -185,6 +190,19 @@ test.describe('PDF Upload Review', () => {
     const workbench = page.getByTestId('pdf-import-workbench')
     const description = workbench.getByRole('textbox', { name: 'Aciklama' })
     await description.fill('Düzeltilmiş açıklama')
+    const date = workbench.getByLabel('Tarih')
+    const category = workbench.getByRole('combobox', { name: 'Kategori' })
+    await date.fill('')
+    await workbench.getByRole('combobox', { name: 'Tip' }).selectOption('income')
+    await workbench.getByTestId('pdf-import-confirm').click()
+    await expect(date).toHaveAttribute('aria-invalid', 'true')
+    await expect(category).toHaveValue('')
+    await expect(workbench.getByText(/Kaydetmeden önce işaretli tarih/)).toBeVisible()
+    expect(requests).toHaveLength(0)
+
+    await date.fill('2026-10-03')
+    await category.selectOption('salary')
+    await expect(workbench.getByText('3 Eki 2026 · Gelir')).toBeVisible()
     await workbench.getByTestId('pdf-import-confirm').click()
 
     await expect(workbench.getByText(/Kayıt sonucu doğrulanamadı/)).toBeVisible()
@@ -196,7 +214,9 @@ test.describe('PDF Upload Review', () => {
     await expect(page.getByText('Bu PDF daha önce kaydedilmiş. Bu denemede yeni satır eklenmedi.')).toBeVisible()
     expect(requests).toHaveLength(2)
     expect(requests[0].fileHash).toBe('atomic-test-hash')
-    expect(requests[0].transactions[0].description).toBe('Düzeltilmiş açıklama')
+    expect(requests[0].transactions[0]).toMatchObject({
+      description: 'Düzeltilmiş açıklama', date: '2026-10-03', type: 'income', categoryId: 'salary',
+    })
     expect(requests[1]).toEqual(requests[0])
   })
 })
