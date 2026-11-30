@@ -40,6 +40,14 @@ interface PdfBatchWorkbenchProps {
   onDiscard: () => void
 }
 
+type EditableRow = UploadPreviewTransaction & {
+  amountDraft?: { text: string; value: number | null }
+}
+
+type EditableItem = Omit<UploadBatchPreviewItem, 'preview'> & {
+  preview: Omit<UploadBatchPreviewItem['preview'], 'transactions'> & { transactions: EditableRow[] }
+}
+
 type ReviewLevel = 'safe' | 'review' | 'suspicious'
 
 interface RowInsight {
@@ -104,6 +112,33 @@ function statementCategoryOptions(row: UploadPreviewTransaction) {
   return options
 }
 
+function parseAmountDraft(input: string): number | null {
+  const text = input.trim()
+  let decimal = text
+
+  // Grouping must be accompanied by a decimal separator to avoid interpreting 1.234 as 1234.
+  if (/^[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{1,2}$/.test(text)) {
+    decimal = text.replaceAll('.', '').replace(',', '.')
+  } else if (/^[0-9]{1,3}(?:,[0-9]{3})+\.[0-9]{1,2}$/.test(text)) {
+    decimal = text.replaceAll(',', '')
+  } else if (/^[0-9]+(?:[,.][0-9]{1,2})?$/.test(text)) {
+    decimal = text.replace(',', '.')
+  } else {
+    return null
+  }
+
+  const [whole, fraction = ''] = decimal.split('.')
+  const cents = fraction.padEnd(2, '0')
+  const amount = Number(decimal)
+  const canonical = `${whole.replace(/^0+(?=[0-9])/, '')}.${cents}`
+  return Number.isSafeInteger(Number(whole + cents)) && amount.toFixed(2) === canonical ? amount : null
+}
+
+function editedAmount(row: EditableRow): number | null {
+  if (row.amountDraft) return row.amountDraft.value
+  return Number.isFinite(row.amount) ? row.amount : null
+}
+
 function statementDay(date: string): string {
   const day = date.slice(0, 10)
   if (!/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day)) return ''
@@ -143,10 +178,12 @@ function getReviewTone(level: ReviewLevel) {
   return 'border-success/25 bg-success/10 text-success'
 }
 
-function buildRowInsights(rows: UploadPreviewTransaction[]) {
+function buildRowInsights(rows: EditableRow[]) {
   const expenseAmounts = rows
     .filter((row) => row.type === 'expense')
-    .map((row) => Math.abs(Number(row.amount || 0)))
+    .map(editedAmount)
+    .filter((amount): amount is number => amount !== null)
+    .map(Math.abs)
     .sort((left, right) => left - right)
 
   const expenseMedian = expenseAmounts.length > 0
@@ -166,7 +203,8 @@ function buildRowInsights(rows: UploadPreviewTransaction[]) {
     const duplicateKey = `${row.date.slice(0, 10)}-${merchantKey}-${row.type}`
     const selectedCategory = CATEGORIES.find((candidate) => candidate.id === row.categoryId)
     const suggestion = getSuggestionForDescription(row.description, row.type)
-    const absoluteAmount = Math.abs(Number(row.amount || 0))
+    const amount = editedAmount(row)
+    const absoluteAmount = amount === null ? null : Math.abs(amount)
 
     if (confidence < 60) {
       reasons.push('Parser guveni kritik seviyede')
@@ -177,6 +215,7 @@ function buildRowInsights(rows: UploadPreviewTransaction[]) {
     if (
       expenseMedian > 0 &&
       row.type === 'expense' &&
+      absoluteAmount !== null &&
       absoluteAmount > expenseMedian * 2.5 &&
       absoluteAmount > 1000
     ) {
@@ -254,7 +293,7 @@ function saveCategoryMemory(merchantKey: string, categoryId: string) {
 }
 
 export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: PdfBatchWorkbenchProps) {
-  const [items, setItems] = useState<UploadBatchPreviewItem[]>(batch.items)
+  const [items, setItems] = useState<EditableItem[]>(batch.items)
   const [selectedItemId, setSelectedItemId] = useState<string | null>(batch.items[0]?.id ?? null)
   const [showOnlyLowConfidence, setShowOnlyLowConfidence] = useState(false)
   const [confirmationFailures, setConfirmationFailures] = useState<Map<string, UploadBatchResultItem>>(new Map())
@@ -271,7 +310,10 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     chooseCategory: 'Kategori seçin',
     categoryRequired: 'İşlem türüne uygun bir kategori seçin.',
     dateRequired: 'Geçerli bir işlem tarihi girin.',
-    invalidRows: 'Kaydetmeden önce işaretli tarih ve kategori alanlarını düzeltin.',
+    amountRequired: 'Geçerli bir tutar girin. Örnek 1234,56 veya 1.234,56.',
+    excludedAmounts: 'Geçersiz tutarlar düzeltilene kadar toplamlara dahil edilmez.',
+    amountReviewCount: (count: number) => `${count} satırın tutarını düzeltin`,
+    invalidRows: 'Kaydetmeden önce işaretli tarih, tutar ve kategori alanlarını düzeltin.',
     retry: 'Başarısız dosyaları yeniden dene',
     retryStatus: 'Yeniden denenebilir',
     retryNotice: 'Bu ekstre kaydedilmedi. Düzeltmeleriniz hazır. Yeniden deneyebilirsiniz.',
@@ -288,7 +330,10 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     chooseCategory: 'Choose a category',
     categoryRequired: 'Choose a category for this transaction type.',
     dateRequired: 'Enter a valid transaction date.',
-    invalidRows: 'Correct the marked dates and categories before saving.',
+    amountRequired: 'Enter a valid amount, such as 1234.56 or 1,234.56.',
+    excludedAmounts: 'Totals exclude invalid amounts until they are corrected.',
+    amountReviewCount: (count: number) => `Amounts to correct: ${count}`,
+    invalidRows: 'Correct the marked dates, amounts and categories before saving.',
     retry: 'Retry failed files',
     retryStatus: 'Ready to retry',
     retryNotice: 'This statement was not saved. Your edits are still here and you can try again.',
@@ -412,30 +457,34 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
 
   const batchAnalysis = useMemo(() => {
     const rows = actionableItems.flatMap((item) => item.preview.transactions)
-    const expenses = rows.filter((row) => row.type === 'expense')
-    const incomes = rows.filter((row) => row.type === 'income')
-    const totalExpense = expenses.reduce((sum, row) => sum + Math.abs(Number(row.amount || 0)), 0)
-    const totalIncome = incomes.reduce((sum, row) => sum + Math.abs(Number(row.amount || 0)), 0)
+    const rowsWithAmount = rows.flatMap((row) => {
+      const amount = editedAmount(row)
+      return amount === null ? [] : [{ ...row, amount: Math.abs(amount) }]
+    })
+    const expenses = rowsWithAmount.filter((row) => row.type === 'expense')
+    const incomes = rowsWithAmount.filter((row) => row.type === 'income')
+    const totalExpense = expenses.reduce((sum, row) => sum + row.amount, 0)
+    const totalIncome = incomes.reduce((sum, row) => sum + row.amount, 0)
     const lowConfidenceCount = rows.filter((row) => Number(row.confidence || 0) < 70).length
     const avgConfidence = rows.length > 0
       ? Math.round(rows.reduce((sum, row) => sum + Number(row.confidence || 0), 0) / rows.length)
       : 0
 
     const categoryTotals = Object.values(
-      rows.reduce<Record<string, { label: string; total: number }>>((acc, row) => {
+      rowsWithAmount.reduce<Record<string, { label: string; total: number }>>((acc, row) => {
         const key = row.categoryId || row.categoryLabel
         const current = acc[key] || { label: row.categoryLabel, total: 0 }
-        current.total += Math.abs(Number(row.amount || 0))
+        current.total += row.amount
         acc[key] = current
         return acc
       }, {}),
     ).sort((left, right) => right.total - left.total)
 
     const merchantTotals = Object.values(
-      rows.reduce<Record<string, { label: string; total: number }>>((acc, row) => {
+      rowsWithAmount.reduce<Record<string, { label: string; total: number }>>((acc, row) => {
         const key = row.description.toLowerCase()
         const current = acc[key] || { label: row.description, total: 0 }
-        current.total += Math.abs(Number(row.amount || 0))
+        current.total += row.amount
         acc[key] = current
         return acc
       }, {}),
@@ -472,6 +521,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
 
     return {
       rowCount: rows.length,
+      invalidAmountCount: rows.length - rowsWithAmount.length,
       totalExpense,
       totalIncome,
       netImpact: totalIncome - totalExpense,
@@ -504,6 +554,11 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
             transactions: item.preview.transactions.map((row) => {
               if (row.id !== rowId) {
                 return row
+              }
+
+              if (key === 'amount') {
+                const text = String(value)
+                return { ...row, amountDraft: { text, value: parseAmountDraft(text) } }
               }
 
               if (key === 'categoryId') {
@@ -669,7 +724,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     if (saving) return
 
     const invalidItem = actionableItems.find(({ preview }) =>
-      preview.transactions.some((row) => !statementDay(row.date) || needsCategory(row)),
+      preview.transactions.some((row) => !statementDay(row.date) || editedAmount(row) === null || needsCategory(row)),
     )
     if (invalidItem) {
       setSelectedItemId(invalidItem.id)
@@ -683,7 +738,10 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       fileHash: item.preview.fileHash,
       fileSize: item.preview.fileSize,
       totalParsed: item.preview.totalParsed,
-      transactions: item.preview.transactions,
+      transactions: item.preview.transactions.map(({ amountDraft, ...row }) => ({
+        ...row,
+        amount: amountDraft?.value ?? row.amount,
+      })),
       confirmationMode: item.preview.confirmationMode,
       previousOutcomeUnknown: confirmationFailures.get(item.preview.fileHash)?.outcomeUnknown,
     }))
@@ -835,7 +893,9 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
               <BarChart3 className="h-5 w-5 text-primary" />
               <div>
                 <h3 className="font-semibold text-foreground">Batch analizi</h3>
-                <p className="text-sm text-muted-foreground">Toplu import oncesi veri baskisini oku.</p>
+                {batchAnalysis.invalidAmountCount > 0 && (
+                  <p className="text-sm text-muted-foreground">{copy.excludedAmounts}</p>
+                )}
               </div>
             </div>
 
@@ -1161,11 +1221,10 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                         />
                         <Input
                           label="Tutar"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={String(row.amount)}
-                          onChange={(event) => handleRowChange(activeItem.id, row.id, 'amount', Number(event.target.value))}
+                          inputMode="decimal"
+                          value={row.amountDraft?.text ?? String(row.amount)}
+                          error={editedAmount(row) === null ? copy.amountRequired : undefined}
+                          onChange={(event) => handleRowChange(activeItem.id, row.id, 'amount', event.target.value)}
                         />
                         <Select
                           label="Tip"
@@ -1280,7 +1339,9 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-background/60 p-5">
         <div>
           <p className="text-sm font-semibold text-foreground">
-            {actionableItems.length} dosya · {batchAnalysis.rowCount} satir kayda hazir
+            {batchAnalysis.invalidAmountCount > 0
+              ? copy.amountReviewCount(batchAnalysis.invalidAmountCount)
+              : `${actionableItems.length} dosya · ${batchAnalysis.rowCount} satir kayda hazir`}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {actionableItems.length === 0 ? copy.noFiles : copy.skipped}

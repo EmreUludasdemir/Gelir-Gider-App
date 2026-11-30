@@ -41,3 +41,11 @@
 - Implemented: clearing an input date keeps the editor usable and identifies the required field. Dates display consistently across time zones. Changing transaction type clears incompatible categories. Suggestions, remembered categories, and bulk choices respect the selected transaction types. Existing custom categories remain visible until the user changes a row's type.
 - Verification: web lint, TypeScript through production build, and all 38 Jest tests passed. Both Chromium PDF Playwright tests passed with mocked API responses and the America/Los_Angeles time zone.
 - Next: validate edited amounts and improve the workflow for repairing unresolved rows. The stacked PRs still need integration coverage in GitHub Actions.
+
+## 2026-11-30 — Localized PDF amount corrections (BG-002)
+
+- Baseline: default branch at `c29a20d`, drafts #10–#15 open. Last eligible CI/CD passed and the separate E2E run failed. This change builds on #15.
+- Decision: keep the amount as editable text until parsing succeeds. [MDN's decimal keyboard guidance](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/inputMode) informed the control and [YNAB's number-format settings](https://support.ynab.com/en_us/how-to-adjust-your-plan-settings-SyFt35cAq) informed separate display and numeric payloads.
+- Implemented: support `1234,56`, `1.234,56`, and `1,234.56`. A single separator followed by three digits is ambiguous and requires correction. Empty, malformed, negative and precision-losing edits are visible in the field and excluded from preview totals until corrected. Confirmation sends numeric amounts and preserves untouched statement values.
+- Verification: web lint, TypeScript through production build, and all 43 Jest tests passed. Both Chromium PDF Playwright scenarios passed with mocked API responses. The retry scenario verified that a blank amount sends no request and that the corrected Turkish amount is sent as the same number on both attempts.
+- Next: make the applicable GitHub Actions checks run for stacked import PRs, then add a review filter for unresolved rows across files.
