@@ -140,7 +140,7 @@ test.describe('PDF Upload Review', () => {
   test('retries an unverified PDF save with the original edits', async ({ page }) => {
     const requests: Array<{
       fileHash: string
-      transactions: Array<{ description: string; date: string; type: string; categoryId: string }>
+      transactions: Array<{ description: string; date: string; type: string; categoryId: string; amount: number }>
     }> = []
     await page.route('**/uploads/pdf/preview', (route) => route.fulfill({
       json: {
@@ -202,6 +202,13 @@ test.describe('PDF Upload Review', () => {
 
     await date.fill('2026-10-03')
     await category.selectOption('salary')
+    const amount = workbench.getByRole('textbox', { name: 'Tutar' })
+    await amount.fill('')
+    await workbench.getByTestId('pdf-import-confirm').click()
+    await expect(amount).toHaveAttribute('aria-invalid', 'true')
+    expect(requests).toHaveLength(0)
+    await amount.fill('1.234,56')
+    await expect(amount).toHaveValue('1.234,56')
     await expect(workbench.getByText('3 Eki 2026 · Gelir')).toBeVisible()
     await workbench.getByTestId('pdf-import-confirm').click()
 
@@ -215,7 +222,7 @@ test.describe('PDF Upload Review', () => {
     expect(requests).toHaveLength(2)
     expect(requests[0].fileHash).toBe('atomic-test-hash')
     expect(requests[0].transactions[0]).toMatchObject({
-      description: 'Düzeltilmiş açıklama', date: '2026-10-03', type: 'income', categoryId: 'salary',
+      description: 'Düzeltilmiş açıklama', date: '2026-10-03', type: 'income', categoryId: 'salary', amount: 1234.56,
     })
     expect(requests[1]).toEqual(requests[0])
   })

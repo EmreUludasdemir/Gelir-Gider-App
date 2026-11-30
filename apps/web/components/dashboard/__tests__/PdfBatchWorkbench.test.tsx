@@ -299,3 +299,46 @@ it('only offers shared categories when selected rows have different types', asyn
     expect(select).toHaveValue('transfer')
   }
 })
+
+it('keeps invalid amount text visible and stops confirmation while it is being corrected', async () => {
+  mockPreviews(statement)
+  const batch = await previewPdfImportBatch([new File(['%PDF-1.4'], 'ekstre.pdf')])
+  const onConfirm = jest.fn()
+  render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={onConfirm} onDiscard={jest.fn()} />)
+  const amount = screen.getByRole('textbox', { name: 'Tutar' })
+
+  for (const invalid of ['', '1,', '1.234', '1.23,45', '-12,34', '1e3', '90071992547409,92']) {
+    fireEvent.change(amount, { target: { value: invalid } })
+    expect(amount).toHaveValue(invalid)
+    expect(amount).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('1 satırın tutarını düzeltin')).toBeVisible()
+    expect(screen.getByText('Geçersiz tutarlar düzeltilene kadar toplamlara dahil edilmez.')).toBeVisible()
+    expect(screen.queryByText(/75,00/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('pdf-import-confirm'))
+    expect(onConfirm).not.toHaveBeenCalled()
+  }
+})
+
+it.each([
+  ['1.234,56', 1234.56],
+  ['1,234.56', 1234.56],
+  ['1234,5', 1234.5],
+  ['0', 0],
+])('sends edited amount %s as %s without leaking input text', async (text, expected) => {
+  mockPreviews(statement)
+  const batch = await previewPdfImportBatch([new File(['%PDF-1.4'], 'ekstre.pdf')])
+  const onConfirm = jest.fn().mockResolvedValue(buildUploadBatchResult([{
+    id: statement.fileHash,
+    filename: 'ekstre.pdf',
+    result: confirmedStatement,
+  }]))
+  render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={onConfirm} onDiscard={jest.fn()} />)
+  const amount = screen.getByRole('textbox', { name: 'Tutar' })
+  fireEvent.change(amount, { target: { value: text } })
+  expect(amount).not.toHaveAttribute('aria-invalid')
+  fireEvent.click(screen.getByTestId('pdf-import-confirm'))
+  await waitFor(() => expect(screen.getByText('Kaydedilebilecek dosya kalmadı.')).toBeVisible())
+  expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({
+    transactions: [{ ...statement.transactions[0], amount: expected }],
+  })])
+})

@@ -50,7 +50,8 @@ Each item includes:
   - final review summarizes saved rows and review-needed rows
 
 - Verified in the web workbench: invalid or empty dates and category/type mismatches prevent submission. A type change keeps a category only if it is valid for the new type. Existing custom categories remain available until the row type changes.
-- Remaining: validate edited amount input, including empty and locale-formatted values.
+- Verified in the web workbench: edited amounts support comma and point decimals, including fully specified Turkish and English grouping. Empty, ambiguous and out-of-precision edits require correction before submitting and are excluded from preview totals.
+- Remaining: surface unresolved rows across files in a dedicated review filter.
 
 ### BG-003 - Parse Confidence and Review Signals
 - Priority: `P0`
