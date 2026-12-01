@@ -49,3 +49,11 @@
 - Implemented: support `1234,56`, `1.234,56`, and `1,234.56`. A single separator followed by three digits is ambiguous and requires correction. Empty, malformed, negative and precision-losing edits are visible in the field and excluded from preview totals until corrected. Confirmation sends numeric amounts and preserves untouched statement values.
 - Verification: web lint, TypeScript through production build, and all 43 Jest tests passed. Both Chromium PDF Playwright scenarios passed with mocked API responses. The retry scenario verified that a blank amount sends no request and that the corrected Turkish amount is sent as the same number on both attempts.
 - Next: make the applicable GitHub Actions checks run for stacked import PRs, then add a review filter for unresolved rows across files.
+
+## 2026-12-01 — CI coverage for stacked PDF changes
+
+- Baseline: default branch at `c29a20d`. Drafts #10–#16 remain open. The 24 November [E2E job](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/45293953992) stopped during Chromium setup because the runner selected Ubuntu 26.04 and the repository pins Playwright 1.57.0. Its companion CI/CD run passed.
+- Implemented: add `codex/**` to the target-branch filters for pull requests in CI and E2E. Pin E2E to Ubuntu 24.04, which has Chromium dependencies in the locked Playwright version. Existing push filters, job permissions and publish conditions are preserved.
+- Research: [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) explains how PR target filters work. [Playwright CI](https://playwright.dev/docs/ci) documents installing the browser and OS dependencies in the runner.
+- Verification: actionlint passed. A local workflow check verified the branch filters, preserved push conditions and permissions, and Ubuntu 24.04 compatibility in the locked package. The full CI Playwright config passed all 29 Chromium scenarios locally with mocked API responses.
+- Next: verify the hosted CI run and then help users find unresolved rows across a multi-file import.
