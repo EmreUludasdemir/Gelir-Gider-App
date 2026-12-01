@@ -489,6 +489,7 @@ function createJsonResponse(
   status = 200,
   headers?: Record<string, string>
 ) {
+  // Playwright supplies the CORS credentials header when fulfilling cross-origin requests.
   return route.fulfill({
     status,
     contentType: 'application/json',
@@ -927,7 +928,6 @@ export async function mockAppRoutes(
         {
           'set-cookie':
             'access_token=e2e-token; Path=/; SameSite=Lax, refresh_token=e2e-refresh-token; Path=/; SameSite=Lax',
-          'access-control-allow-credentials': 'true',
         },
       )
     }
@@ -984,7 +984,6 @@ export async function mockAppRoutes(
         {
           'set-cookie':
             'access_token=e2e-token; Path=/; SameSite=Lax, refresh_token=e2e-refresh-token; Path=/; SameSite=Lax',
-          'access-control-allow-credentials': 'true',
         },
       )
     }
@@ -998,7 +997,6 @@ export async function mockAppRoutes(
         {
           'set-cookie':
             'access_token=; Path=/; Max-Age=0; SameSite=Lax, refresh_token=; Path=/; Max-Age=0; SameSite=Lax',
-          'access-control-allow-credentials': 'true',
         },
       )
     }
