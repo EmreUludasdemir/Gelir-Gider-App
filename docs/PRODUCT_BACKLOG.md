@@ -35,7 +35,7 @@ Each item includes:
 - Verified in the web workbench: a partial batch retains edits and retries only files rejected before writing. Files with an unverified save outcome remain available for review.
 - Verified with PostgreSQL: valid statement rows and the file marker commit together. A failed write leaves both untouched, and concurrent confirmations of the same file produce just one import.
 - Verified in the web workbench: unknown outcomes can be retried with the same edits on the atomic confirmation endpoint. Previews served by older APIs keep the existing review flow.
-- Remaining: verify the complete import flow in GitHub Actions after the stacked changes are integrated.
+- CI changes are proposed for stacked development PRs. GitHub Actions now matches `codex/**` PR targets in those workflows and uses Ubuntu 24.04 for Playwright 1.57. The first hosted validation result is still pending.
 
 ### BG-002 - Editable Import Preview
 - Priority: `P0`
