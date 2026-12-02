@@ -66,3 +66,11 @@
 - Implemented: the correction filter opens the first affected file and lists files with outstanding rows. Each file shows its count. A repaired row stays visible until focus leaves it. A blocked confirmation opens this view, and bulk actions apply only to visible selections in the active file.
 - Verification: web lint, TypeScript in the production build, all 44 Jest tests, and both Chromium PDF scenarios passed locally. The browser tests use mocked HTTP responses.
 - Next: report the exact fields that need correction in the file queue so users can prioritize recurring parser issues.
+
+## 2026-12-03 — Show which fields need correction in each PDF (BG-002)
+
+- Baseline: default branch at `c29a20d`, drafts #10–#18 open, and no open GitHub issues. Both [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/46776240651) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/46776240641) passed on #18, the base of this change.
+- Decision: keep the existing correction filter and show the affected fields in each file’s queue entry. [W3C’s form error guidance](https://www.w3.org/WAI/tutorials/forms/notifications/) recommends identifying the relevant fields by name.
+- Implemented: live date, amount, and category counts in Turkish and English. A row contributes once to the overall count, even when several fields need correction. The queue marks a file as requiring corrections even when parser confidence is high.
+- Verification: web lint, the production build with TypeScript checks, all 44 Jest tests, and both targeted Chromium PDF scenarios passed. The browser tests use mocked HTTP responses and cover several errors on a single row and updates after repair.
+- Next: move keyboard focus to the first invalid field when confirmation is blocked, and verify that the field’s error is announced.

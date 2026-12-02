@@ -146,8 +146,34 @@ function statementDay(date: string): string {
   return Number.isFinite(utc.getTime()) && utc.toISOString().slice(0, 10) === day ? day : ''
 }
 
+const correctionFields = ['date', 'amount', 'category'] as const
+
+function rowCorrections(row: EditableRow) {
+  return {
+    date: !statementDay(row.date),
+    amount: editedAmount(row) === null,
+    category: needsCategory(row),
+  }
+}
+
 function requiresCorrection(row: EditableRow) {
-  return !statementDay(row.date) || editedAmount(row) === null || needsCategory(row)
+  const corrections = rowCorrections(row)
+  return correctionFields.some((field) => corrections[field])
+}
+
+function summarizeCorrections(rows: EditableRow[]) {
+  const summary = { rows: 0, date: 0, amount: 0, category: 0 }
+  for (const row of rows) {
+    const corrections = rowCorrections(row)
+    let hasCorrection = false
+    for (const field of correctionFields) {
+      if (!corrections[field]) continue
+      summary[field]++
+      hasCorrection = true
+    }
+    if (hasCorrection) summary.rows++
+  }
+  return summary
 }
 
 function getSuggestionForDescription(description: string, type: UploadPreviewTransaction['type']) {
@@ -321,6 +347,20 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     amountReviewCount: (count: number) => `${count} satırın tutarını düzeltin`,
     corrections: 'Düzeltme bekleyenler',
     correctionCount: (count: number) => `${count} satır düzeltme bekliyor`,
+    correctionFields: {
+      date: (count: number) => `${count} tarih`,
+      amount: (count: number) => `${count} tutar`,
+      category: (count: number) => `${count} kategori`,
+    },
+    queue: {
+      title: 'Dosya kuyruğu',
+      rows: 'satır',
+      review: 'inceleme',
+      failed: 'Hata',
+      correction: 'Düzeltme gerekli',
+      needsReview: 'İnceleme gerekli',
+      ready: 'Hazır',
+    },
     noCorrections: 'Bu dosyada düzeltme bekleyen satır kalmadı.',
     invalidRows: 'Kaydetmeden önce işaretli tarih, tutar ve kategori alanlarını düzeltin.',
     retry: 'Başarısız dosyaları yeniden dene',
@@ -344,6 +384,20 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     amountReviewCount: (count: number) => `Amounts to correct: ${count}`,
     corrections: 'Needs correction',
     correctionCount: (count: number) => `${count} rows need correction`,
+    correctionFields: {
+      date: (count: number) => count === 1 ? '1 date' : `${count} dates`,
+      amount: (count: number) => count === 1 ? '1 amount' : `${count} amounts`,
+      category: (count: number) => count === 1 ? '1 category' : `${count} categories`,
+    },
+    queue: {
+      title: 'File queue',
+      rows: 'rows',
+      review: 'to review',
+      failed: 'Error',
+      correction: 'Correction required',
+      needsReview: 'Review recommended',
+      ready: 'Ready',
+    },
     noCorrections: 'This file has no rows left to correct.',
     invalidRows: 'Correct the marked dates, amounts and categories before saving.',
     retry: 'Retry failed files',
@@ -406,11 +460,11 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   )
 
   const correctionCounts = useMemo(() => new Map(
-    actionableItems.map((item) => [item.id, item.preview.transactions.filter(requiresCorrection).length]),
+    actionableItems.map((item) => [item.id, summarizeCorrections(item.preview.transactions)]),
   ), [actionableItems])
-  const correctionCount = Array.from(correctionCounts.values()).reduce((sum, count) => sum + count, 0)
+  const correctionCount = Array.from(correctionCounts.values()).reduce((sum, counts) => sum + counts.rows, 0)
   const visibleItems = rowFilter === 'corrections'
-    ? items.filter((item) => item.id === selectedItemId || (correctionCounts.get(item.id) ?? 0) > 0)
+    ? items.filter((item) => item.id === selectedItemId || (correctionCounts.get(item.id)?.rows ?? 0) > 0)
     : items
 
   function changeView(filter: typeof rowFilter, itemId = selectedItemId) {
@@ -758,7 +812,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   const handleConfirm = async () => {
     if (saving) return
 
-    const invalidItem = actionableItems.find(({ id }) => (correctionCounts.get(id) ?? 0) > 0)
+    const invalidItem = actionableItems.find(({ id }) => (correctionCounts.get(id)?.rows ?? 0) > 0)
     if (invalidItem) {
       changeView('corrections', invalidItem.id)
       setShowCorrectionAlert(true)
@@ -855,7 +909,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
               rowFilter === 'corrections' ? 'all' : 'corrections',
               rowFilter === 'corrections'
                 ? selectedItemId
-                : actionableItems.find(({ id }) => (correctionCounts.get(id) ?? 0) > 0)?.id ?? null,
+                : actionableItems.find(({ id }) => (correctionCounts.get(id)?.rows ?? 0) > 0)?.id ?? null,
             )}
           >
             {copy.corrections} ({correctionCount})
@@ -880,17 +934,15 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
           <div className="rounded-[26px] border border-border/70 bg-background/75 p-5">
             <div className="flex items-center gap-2">
               <Layers3 className="h-5 w-5 text-primary" />
-              <div>
-                <h3 className="font-semibold text-foreground">Dosya kuyrugu</h3>
-                <p className="text-sm text-muted-foreground">Her PDF kendi kalite sinyali ve satir sayisiyla listelenir.</p>
-              </div>
+              <h3 className="font-semibold text-foreground">{copy.queue.title}</h3>
             </div>
 
             <div className="mt-4 space-y-3">
               {visibleItems.map((item) => {
                 const isActive = item.id === activeItem?.id
                 const rowCount = item.preview.transactions.length
-                const pendingCorrections = correctionCounts.get(item.id) ?? 0
+                const corrections = correctionCounts.get(item.id)
+                const hasCorrections = Boolean(corrections?.rows)
                 const failure = !item.preview.duplicate && confirmationFailures.get(item.preview.fileHash)
                 return (
                   <button
@@ -904,20 +956,28 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                         : 'border-border/70 bg-card/70 hover:border-primary/25 hover:bg-muted/40'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-foreground">{item.preview.filename}</p>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="break-words font-semibold text-foreground">{item.preview.filename}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {rowCount} satir · {item.preview.lowConfidenceCount} review · {(item.preview.fileSize / 1024).toFixed(1)} KB
+                          {rowCount} {copy.queue.rows} · {item.preview.lowConfidenceCount} {copy.queue.review} · {(item.preview.fileSize / 1024).toFixed(1)} KB
                         </p>
-                        {pendingCorrections > 0 && (
-                          <p className="mt-1 text-sm font-medium text-warning">{copy.correctionCount(pendingCorrections)}</p>
+                        {corrections && corrections.rows > 0 && (
+                          <>
+                            <p className="mt-1 text-sm font-medium text-warning">{copy.correctionCount(corrections.rows)}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              {correctionFields
+                                .filter((field) => corrections[field] > 0)
+                                .map((field) => copy.correctionFields[field](corrections[field]))
+                                .join(' · ')}
+                            </p>
+                          </>
                         )}
                       </div>
                       <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${
                         failure || (!item.preview.success && !item.preview.duplicate)
                           ? 'border-destructive/25 bg-destructive/10 text-destructive'
-                          : item.preview.duplicate
+                          : item.preview.duplicate || hasCorrections
                           ? 'border-warning/30 bg-warning/10 text-warning'
                           : item.preview.lowConfidenceCount > 0
                             ? 'border-destructive/20 bg-destructive/10 text-destructive'
@@ -926,12 +986,14 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                         {failure
                           ? (failure.outcomeUnknown ? copy.uncertainStatus : copy.retryStatus)
                           : !item.preview.success && !item.preview.duplicate
-                          ? 'Hata'
+                          ? copy.queue.failed
                           : item.preview.duplicate
                             ? copy.duplicate
-                            : item.preview.lowConfidenceCount > 0
-                              ? 'Review'
-                              : 'Hazir'}
+                            : hasCorrections
+                              ? copy.queue.correction
+                              : item.preview.lowConfidenceCount > 0
+                                ? copy.queue.needsReview
+                                : copy.queue.ready}
                       </span>
                     </div>
                   </button>

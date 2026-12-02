@@ -350,8 +350,8 @@ it('filters correction rows across files and keeps a repaired row mounted until 
   })
   mockPreviews(
     { ...statement, transactions: [makeRow('clean', 'Hazır işlem')] },
-    { ...statement, fileHash: 'second', transactions: [
-      makeRow('date', 'Tarihi eksik işlem', ''),
+    { ...statement, fileHash: 'second', lowConfidenceCount: 0, transactions: [
+      { ...makeRow('date', 'Tarihi eksik işlem', ''), confidence: 95 },
       makeRow('valid', 'Bu satırda düzeltme gerekmiyor'),
     ] },
     { ...statement, fileHash: 'third', transactions: [makeRow('other-date', 'Üçüncü dosya işlemi', '')] },
@@ -364,7 +364,10 @@ it('filters correction rows across files and keeps a repaired row mounted until 
 
   fireEvent.click(screen.getByRole('button', { name: 'Düzeltme bekleyenler (2)' }))
   expect(screen.queryByRole('button', { name: /hazir\.pdf/ })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /ikinci\.pdf/ })).toHaveAttribute('aria-pressed', 'true')
+  const secondFile = screen.getByRole('button', { name: /ikinci\.pdf/ })
+  expect(secondFile).toHaveAttribute('aria-pressed', 'true')
+  expect(secondFile).toHaveTextContent('1 tarih')
+  expect(secondFile).toHaveTextContent('Düzeltme gerekli')
   expect(screen.getAllByLabelText('Tarih')).toHaveLength(1)
 
   const date = screen.getByLabelText('Tarih')
@@ -372,6 +375,8 @@ it('filters correction rows across files and keeps a repaired row mounted until 
   fireEvent.change(date, { target: { value: '2026-10-03' } })
   expect(date).toHaveValue('2026-10-03')
   expect(screen.getByRole('button', { name: 'Düzeltme bekleyenler (1)' })).toBeVisible()
+  expect(secondFile).not.toHaveTextContent('1 tarih')
+  expect(secondFile).toHaveTextContent('Hazır')
   fireEvent.blur(date)
   expect(screen.queryByLabelText('Tarih')).not.toBeInTheDocument()
 
