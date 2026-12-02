@@ -35,7 +35,7 @@ Each item includes:
 - Verified in the web workbench: a partial batch retains edits and retries only files rejected before writing. Files with an unverified save outcome remain available for review.
 - Verified with PostgreSQL: valid statement rows and the file marker commit together. A failed write leaves both untouched, and concurrent confirmations of the same file produce just one import.
 - Verified in the web workbench: unknown outcomes can be retried with the same edits on the atomic confirmation endpoint. Previews served by older APIs keep the existing review flow.
-- CI changes are proposed for stacked development PRs. GitHub Actions now matches `codex/**` PR targets in those workflows and uses Ubuntu 24.04 for Playwright 1.57. The first hosted validation result is still pending.
+- Verified on PR #17: hosted CI/CD passed and all 29 Chromium scenarios passed after the workflow update. The browser suite uses mocked HTTP responses.
 
 ### BG-002 - Editable Import Preview
 - Priority: `P0`
@@ -51,7 +51,7 @@ Each item includes:
 
 - Verified in the web workbench: invalid or empty dates and category/type mismatches prevent submission. A type change keeps a category only if it is valid for the new type. Existing custom categories remain available until the row type changes.
 - Verified in the web workbench: edited amounts support comma and point decimals, including fully specified Turkish and English grouping. Empty, ambiguous and out-of-precision edits require correction before submitting and are excluded from preview totals.
-- Remaining: surface unresolved rows across files in a dedicated review filter.
+- Verified in the web workbench: the correction filter totals unresolved rows across files and opens the first affected file when confirmation is blocked. A corrected row stays visible until focus leaves it.
 
 ### BG-003 - Parse Confidence and Review Signals
 - Priority: `P0`
