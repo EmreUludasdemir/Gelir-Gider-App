@@ -58,3 +58,11 @@
 - Verification: actionlint passed. A local workflow check verified the branch filters, preserved push conditions and permissions, and Ubuntu 24.04 compatibility in the locked package. The full CI Playwright config passed all 29 Chromium scenarios locally with mocked API responses.
 - Hosted validation: [CI/CD passed](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/46542026096) and the [E2E run](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/46542026194) installed Chromium on Ubuntu 24.04 and reached all 29 tests. Three sign-in, sign-out and registration tests failed because the browser saw the credentials CORS header twice. Removed the three explicit fixture headers that Playwright 1.57 already supplies to cross-origin mocked requests. All 29 tests then passed locally with a production web build, cross-origin HTTP fixtures and a temporary Socket.IO server.
 - Next: verify the hosted CI run and then help users find unresolved rows across a multi-file import.
+
+## 2026-12-02 — Filter required PDF corrections across files (BG-002)
+
+- Baseline: default branch at `c29a20d` and drafts #10–#17 open. The latest [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/46543457435) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/46543457456) passed on #17.
+- Decision: use a live per-file count and the existing editor to surface required date, amount and category corrections. [Copilot's To Review section](https://help.copilot.money/en/articles/11157550-quick-start-guide) informed the single review entry point.
+- Implemented: the correction filter opens the first affected file and lists files with outstanding rows. Each file shows its count. A repaired row stays visible until focus leaves it. A blocked confirmation opens this view, and bulk actions apply only to visible selections in the active file.
+- Verification: web lint, TypeScript in the production build, all 44 Jest tests, and both Chromium PDF scenarios passed locally. The browser tests use mocked HTTP responses.
+- Next: report the exact fields that need correction in the file queue so users can prioritize recurring parser issues.

@@ -146,6 +146,10 @@ function statementDay(date: string): string {
   return Number.isFinite(utc.getTime()) && utc.toISOString().slice(0, 10) === day ? day : ''
 }
 
+function requiresCorrection(row: EditableRow) {
+  return !statementDay(row.date) || editedAmount(row) === null || needsCategory(row)
+}
+
 function getSuggestionForDescription(description: string, type: UploadPreviewTransaction['type']) {
   const rule = CATEGORY_RULES.find((candidate) =>
     candidate.matchers.some((matcher) => matcher.test(description)),
@@ -295,10 +299,12 @@ function saveCategoryMemory(merchantKey: string, categoryId: string) {
 export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: PdfBatchWorkbenchProps) {
   const [items, setItems] = useState<EditableItem[]>(batch.items)
   const [selectedItemId, setSelectedItemId] = useState<string | null>(batch.items[0]?.id ?? null)
-  const [showOnlyLowConfidence, setShowOnlyLowConfidence] = useState(false)
+  const [rowFilter, setRowFilter] = useState<'all' | 'low-confidence' | 'corrections'>('all')
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null)
   const [confirmationFailures, setConfirmationFailures] = useState<Map<string, UploadBatchResultItem>>(new Map())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [showCorrectionAlert, setShowCorrectionAlert] = useState(false)
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set())
   const [bulkCategoryId, setBulkCategoryId] = useState('')
   const copy = language === 'tr' ? {
@@ -313,6 +319,9 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     amountRequired: 'Geçerli bir tutar girin. Örnek 1234,56 veya 1.234,56.',
     excludedAmounts: 'Geçersiz tutarlar düzeltilene kadar toplamlara dahil edilmez.',
     amountReviewCount: (count: number) => `${count} satırın tutarını düzeltin`,
+    corrections: 'Düzeltme bekleyenler',
+    correctionCount: (count: number) => `${count} satır düzeltme bekliyor`,
+    noCorrections: 'Bu dosyada düzeltme bekleyen satır kalmadı.',
     invalidRows: 'Kaydetmeden önce işaretli tarih, tutar ve kategori alanlarını düzeltin.',
     retry: 'Başarısız dosyaları yeniden dene',
     retryStatus: 'Yeniden denenebilir',
@@ -333,6 +342,9 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     amountRequired: 'Enter a valid amount, such as 1234.56 or 1,234.56.',
     excludedAmounts: 'Totals exclude invalid amounts until they are corrected.',
     amountReviewCount: (count: number) => `Amounts to correct: ${count}`,
+    corrections: 'Needs correction',
+    correctionCount: (count: number) => `${count} rows need correction`,
+    noCorrections: 'This file has no rows left to correct.',
     invalidRows: 'Correct the marked dates, amounts and categories before saving.',
     retry: 'Retry failed files',
     retryStatus: 'Ready to retry',
@@ -376,9 +388,11 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     
     setItems(memoryAppliedItems)
     setSelectedItemId(batch.items[0]?.id ?? null)
-    setShowOnlyLowConfidence(false)
+    setRowFilter('all')
+    setFocusedRowId(null)
     setConfirmationFailures(new Map())
     setError(null)
+    setShowCorrectionAlert(false)
     setSelectedRowIds(new Set())
     setBulkCategoryId('')
   }, [batch])
@@ -390,6 +404,22 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     }),
     [items, confirmationFailures],
   )
+
+  const correctionCounts = useMemo(() => new Map(
+    actionableItems.map((item) => [item.id, item.preview.transactions.filter(requiresCorrection).length]),
+  ), [actionableItems])
+  const correctionCount = Array.from(correctionCounts.values()).reduce((sum, count) => sum + count, 0)
+  const visibleItems = rowFilter === 'corrections'
+    ? items.filter((item) => item.id === selectedItemId || (correctionCounts.get(item.id) ?? 0) > 0)
+    : items
+
+  function changeView(filter: typeof rowFilter, itemId = selectedItemId) {
+    setRowFilter(filter)
+    setSelectedItemId(itemId)
+    setFocusedRowId(null)
+    setSelectedRowIds(new Set())
+    setBulkCategoryId('')
+  }
 
   const activeItem = useMemo(() => {
     return items.find((item) => item.id === selectedItemId) || items[0] || null
@@ -414,7 +444,11 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       return []
     }
 
-    if (!showOnlyLowConfidence) {
+    if (rowFilter === 'corrections') {
+      return activeItem.preview.transactions.filter((row) => requiresCorrection(row) || row.id === focusedRowId)
+    }
+
+    if (rowFilter === 'all') {
       return activeItem.preview.transactions
     }
 
@@ -422,7 +456,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       const insight = itemInsights[activeItem.id]?.[row.id]
       return Number(row.confidence || 0) < 70 || insight?.level !== 'safe'
     })
-  }, [activeItem, itemInsights, showOnlyLowConfidence])
+  }, [activeItem, itemInsights, rowFilter, focusedRowId])
 
   const activeSuggestionGroups = useMemo<CategorySuggestionGroup[]>(() => {
     if (!activeItem) {
@@ -637,7 +671,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   }
 
   const removeSelectedRows = () => {
-    if (!activeItem || selectedRowIds.size === 0) return
+    if (!activeItem || selectedRows.length === 0) return
     setItems((current) =>
       current.map((item) => {
         if (item.id !== activeItem.id) return item
@@ -645,7 +679,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
           ...item,
           preview: {
             ...item.preview,
-            transactions: item.preview.transactions.filter((row) => !selectedRowIds.has(row.id)),
+            transactions: item.preview.transactions.filter((row) => !visibleSelection.has(row.id)),
           },
         }
       }),
@@ -653,7 +687,8 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     setSelectedRowIds(new Set())
   }
 
-  const selectedRows = activeItem?.preview.transactions.filter(({ id }) => selectedRowIds.has(id)) ?? []
+  const selectedRows = activeRows.filter(({ id }) => selectedRowIds.has(id))
+  const visibleSelection = new Set(selectedRows.map(({ id }) => id))
   const bulkCategories = CATEGORIES.filter((category) =>
     selectedRows.every(({ type }) => matchesTransactionType(category, type)),
   )
@@ -671,7 +706,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
           preview: {
             ...item.preview,
             transactions: item.preview.transactions.map((row) => {
-              if (!selectedRowIds.has(row.id)) return row
+              if (!visibleSelection.has(row.id)) return row
               saveCategoryMemory(normalizeMerchantKey(row.description), category.id)
               return { ...row, categoryId: category.id, categoryLabel: category.label }
             }),
@@ -723,13 +758,10 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   const handleConfirm = async () => {
     if (saving) return
 
-    const invalidItem = actionableItems.find(({ preview }) =>
-      preview.transactions.some((row) => !statementDay(row.date) || editedAmount(row) === null || needsCategory(row)),
-    )
+    const invalidItem = actionableItems.find(({ id }) => (correctionCounts.get(id) ?? 0) > 0)
     if (invalidItem) {
-      setSelectedItemId(invalidItem.id)
-      setShowOnlyLowConfidence(false)
-      setError(copy.invalidRows)
+      changeView('corrections', invalidItem.id)
+      setShowCorrectionAlert(true)
       return
     }
 
@@ -753,6 +785,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
 
     setSaving(true)
     setError(null)
+    setShowCorrectionAlert(false)
 
     try {
       const outcome = await onConfirm(payloads)
@@ -774,7 +807,8 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       setItems(remainingItems)
       setConfirmationFailures(failures)
       setSelectedItemId(firstFailedItem?.id ?? null)
-      setShowOnlyLowConfidence(false)
+      setRowFilter('all')
+      setFocusedRowId(null)
       setSelectedRowIds(new Set())
       setBulkCategoryId('')
     } catch (err) {
@@ -806,11 +840,25 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
 
         <div className="flex flex-wrap gap-2">
           <Button
-            variant={showOnlyLowConfidence ? 'primary' : 'outline'}
-            onClick={() => setShowOnlyLowConfidence((current) => !current)}
+            variant={rowFilter === 'low-confidence' ? 'primary' : 'outline'}
+            aria-pressed={rowFilter === 'low-confidence'}
+            onClick={() => changeView(rowFilter === 'low-confidence' ? 'all' : 'low-confidence')}
           >
             <Filter className="mr-2 h-4 w-4" />
-            {showOnlyLowConfidence ? 'Tum satirlari goster' : 'Sadece dusuk guven'}
+            {rowFilter === 'low-confidence' ? 'Tum satirlari goster' : 'Sadece dusuk guven'}
+          </Button>
+          <Button
+            variant={rowFilter === 'corrections' ? 'primary' : 'outline'}
+            aria-pressed={rowFilter === 'corrections'}
+            disabled={correctionCount === 0 && rowFilter !== 'corrections'}
+            onClick={() => changeView(
+              rowFilter === 'corrections' ? 'all' : 'corrections',
+              rowFilter === 'corrections'
+                ? selectedItemId
+                : actionableItems.find(({ id }) => (correctionCounts.get(id) ?? 0) > 0)?.id ?? null,
+            )}
+          >
+            {copy.corrections} ({correctionCount})
           </Button>
           <Button variant="outline" onClick={onDiscard}>
             <RotateCcw className="mr-2 h-4 w-4" />
@@ -839,16 +887,17 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
             </div>
 
             <div className="mt-4 space-y-3">
-              {items.map((item) => {
+              {visibleItems.map((item) => {
                 const isActive = item.id === activeItem?.id
                 const rowCount = item.preview.transactions.length
+                const pendingCorrections = correctionCounts.get(item.id) ?? 0
                 const failure = !item.preview.duplicate && confirmationFailures.get(item.preview.fileHash)
                 return (
                   <button
                     key={item.id}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => setSelectedItemId(item.id)}
+                    onClick={() => changeView(rowFilter, item.id)}
                     className={`w-full rounded-[24px] border p-4 text-left transition-all ${
                       isActive
                         ? 'border-primary/35 bg-primary/10 shadow-[0_10px_24px_rgba(15,76,92,0.14)]'
@@ -861,6 +910,9 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                         <p className="mt-1 text-sm text-muted-foreground">
                           {rowCount} satir · {item.preview.lowConfidenceCount} review · {(item.preview.fileSize / 1024).toFixed(1)} KB
                         </p>
+                        {pendingCorrections > 0 && (
+                          <p className="mt-1 text-sm font-medium text-warning">{copy.correctionCount(pendingCorrections)}</p>
+                        )}
                       </div>
                       <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${
                         failure || (!item.preview.success && !item.preview.duplicate)
@@ -1052,7 +1104,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                   </div>
                 )}
 
-                {activeSuggestionGroups.length > 0 && (
+                {rowFilter !== 'corrections' && activeSuggestionGroups.length > 0 && (
                   <div className="mt-4 rounded-2xl border border-primary/20 bg-primary/10 p-4">
                     <p className="text-sm font-semibold text-foreground">Akilli kategori hamleleri</p>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -1085,6 +1137,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                 <div className="mt-4 flex items-center gap-3 px-1">
                   <button
                     type="button"
+                    disabled={activeRows.length === 0}
                     onClick={toggleSelectAll}
                     className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
                     aria-label={allVisibleSelected ? 'Tumunu kaldir' : 'Tumunu sec'}
@@ -1104,8 +1157,19 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                 </div>
 
                 <div className="mt-3 space-y-4">
+                  {rowFilter === 'corrections' && activeRows.length === 0 && (
+                    <p role="status" className="rounded-2xl border border-border/70 p-4 text-sm text-muted-foreground">
+                      {copy.noCorrections}
+                    </p>
+                  )}
                   {activeRows.map((row) => (
-                    <div key={row.id} className={`rounded-[24px] border p-4 transition-all ${selectedRowIds.has(row.id) ? 'border-primary/40 bg-primary/[0.04] ring-1 ring-primary/20' : 'border-border/70 bg-card/70'}`}>
+                    <div
+                      key={row.id}
+                      onFocus={() => { if (rowFilter === 'corrections') setFocusedRowId(row.id) }}
+                      onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget)) setFocusedRowId(null)
+                      }}
+                      className={`rounded-[24px] border p-4 transition-all ${selectedRowIds.has(row.id) ? 'border-primary/40 bg-primary/[0.04] ring-1 ring-primary/20' : 'border-border/70 bg-card/70'}`}>
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-start gap-3">
                           <button
@@ -1329,9 +1393,9 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
         </div>
       )}
 
-      {error && (
+      {(error || (showCorrectionAlert && correctionCount > 0)) && (
         <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/10 p-4 text-sm font-medium text-destructive">
-          {error}
+          {showCorrectionAlert && correctionCount > 0 ? copy.invalidRows : error}
         </div>
       )}
 
@@ -1341,7 +1405,9 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
           <p className="text-sm font-semibold text-foreground">
             {batchAnalysis.invalidAmountCount > 0
               ? copy.amountReviewCount(batchAnalysis.invalidAmountCount)
-              : `${actionableItems.length} dosya · ${batchAnalysis.rowCount} satir kayda hazir`}
+              : correctionCount > 0
+                ? copy.correctionCount(correctionCount)
+                : `${actionableItems.length} dosya · ${batchAnalysis.rowCount} satir kayda hazir`}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {actionableItems.length === 0 ? copy.noFiles : copy.skipped}

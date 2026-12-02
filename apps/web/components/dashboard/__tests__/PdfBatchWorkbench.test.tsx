@@ -250,6 +250,7 @@ it('requires a valid day and a compatible category before submitting corrected r
   expect(onConfirm).not.toHaveBeenCalled()
 
   fireEvent.change(date, { target: { value: '2026-10-03' } })
+  fireEvent.focus(category)
   fireEvent.change(category, { target: { value: 'salary' } })
   expect(screen.getByText('3 Eki 2026 · Gelir')).toBeVisible()
   fireEvent.click(confirm)
@@ -341,4 +342,42 @@ it.each([
   expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({
     transactions: [{ ...statement.transactions[0], amount: expected }],
   })])
+})
+
+it('filters correction rows across files and keeps a repaired row mounted until focus leaves it', async () => {
+  const makeRow = (id: string, description: string, date = '2026-10-02') => ({
+    ...statement.transactions[0], id, description, date,
+  })
+  mockPreviews(
+    { ...statement, transactions: [makeRow('clean', 'Hazır işlem')] },
+    { ...statement, fileHash: 'second', transactions: [
+      makeRow('date', 'Tarihi eksik işlem', ''),
+      makeRow('valid', 'Bu satırda düzeltme gerekmiyor'),
+    ] },
+    { ...statement, fileHash: 'third', transactions: [makeRow('other-date', 'Üçüncü dosya işlemi', '')] },
+  )
+  const batch = await previewPdfImportBatch(
+    ['hazir.pdf', 'ikinci.pdf', 'ucuncu.pdf'].map((name) => new File(['%PDF-1.4'], name)),
+  )
+  const onConfirm = jest.fn()
+  render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={onConfirm} onDiscard={jest.fn()} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Düzeltme bekleyenler (2)' }))
+  expect(screen.queryByRole('button', { name: /hazir\.pdf/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /ikinci\.pdf/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getAllByLabelText('Tarih')).toHaveLength(1)
+
+  const date = screen.getByLabelText('Tarih')
+  fireEvent.focus(date)
+  fireEvent.change(date, { target: { value: '2026-10-03' } })
+  expect(date).toHaveValue('2026-10-03')
+  expect(screen.getByRole('button', { name: 'Düzeltme bekleyenler (1)' })).toBeVisible()
+  fireEvent.blur(date)
+  expect(screen.queryByLabelText('Tarih')).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: /ucuncu\.pdf/ }))
+  expect(screen.queryByRole('button', { name: /ikinci\.pdf/ })).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Tarih')).toHaveValue('')
+  fireEvent.click(screen.getByTestId('pdf-import-confirm'))
+  expect(onConfirm).not.toHaveBeenCalled()
 })
