@@ -74,3 +74,10 @@
 - Implemented: live date, amount, and category counts in Turkish and English. A row contributes once to the overall count, even when several fields need correction. The queue marks a file as requiring corrections even when parser confidence is high.
 - Verification: web lint, the production build with TypeScript checks, all 44 Jest tests, and both targeted Chromium PDF scenarios passed. The browser tests use mocked HTTP responses and cover several errors on a single row and updates after repair.
 - Next: move keyboard focus to the first invalid field when confirmation is blocked, and verify that the field’s error is announced.
+
+## 2026-12-04 — Focus the first invalid PDF field on confirmation (BG-002)
+
+- Baseline: default branch at `c29a20d`, PRs #10–#19 open, and no open issues. [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/46999548339) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/46999548344) passed on #19, the base for this iteration.
+- Implemented: after a blocked confirmation, open the first affected PDF and move focus to its first invalid control once the editor renders. Center the control in the viewport above the sticky confirmation bar. Existing accessible descriptions expose field-specific error text. [W3C form guidance](https://www.w3.org/WAI/tutorials/forms/notifications/#after-submit) informed focus behavior.
+- Verification: lint, production build with TypeScript checks, and 44 Jest tests passed. Both targeted Chromium PDF scenarios passed at desktop and 390 px viewport widths with mocked API responses. Tests verified Enter activation, date/amount/category focus and accessible descriptions, and file switching. Speech output was not manually tested.
+- Next: make the confirmation bar distinguish rows ready to save from rows still blocked by validation so the advertised totals reflect what the user can submit.

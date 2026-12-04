@@ -53,6 +53,7 @@ Each item includes:
 - Verified in the web workbench: edited amounts support comma and point decimals, including fully specified Turkish and English grouping. Empty, ambiguous and out-of-precision edits require correction before submitting and are excluded from preview totals.
 - Verified in the web workbench: the correction filter totals unresolved rows across files and opens the first affected file when confirmation is blocked. A corrected row stays visible until focus leaves it.
 - The file queue shows live date, amount, and category counts. Each affected row counts once in the overall total, even when several fields need correction.
+- A blocked confirmation focuses the first invalid field in the first affected file. The focused control exposes its field-specific error as an accessible description.
 
 ### BG-003 - Parse Confidence and Review Signals
 - Priority: `P0`
