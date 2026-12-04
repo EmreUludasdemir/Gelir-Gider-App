@@ -370,8 +370,14 @@ it('filters correction rows across files and keeps a repaired row mounted until 
   expect(secondFile).toHaveTextContent('Düzeltme gerekli')
   expect(screen.getAllByLabelText('Tarih')).toHaveLength(1)
 
+  fireEvent.click(screen.getByRole('button', { name: /ucuncu\.pdf/ }))
+  fireEvent.click(screen.getByTestId('pdf-import-confirm'))
+  expect(secondFile).toHaveAttribute('aria-pressed', 'true')
+  expect(onConfirm).not.toHaveBeenCalled()
+
   const date = screen.getByLabelText('Tarih')
-  fireEvent.focus(date)
+  expect(date).toHaveFocus()
+  expect(date).toHaveAccessibleDescription('Geçerli bir işlem tarihi girin.')
   fireEvent.change(date, { target: { value: '2026-10-03' } })
   expect(date).toHaveValue('2026-10-03')
   expect(screen.getByRole('button', { name: 'Düzeltme bekleyenler (1)' })).toBeVisible()
@@ -384,5 +390,6 @@ it('filters correction rows across files and keeps a repaired row mounted until 
   expect(screen.queryByRole('button', { name: /ikinci\.pdf/ })).not.toBeInTheDocument()
   expect(screen.getByLabelText('Tarih')).toHaveValue('')
   fireEvent.click(screen.getByTestId('pdf-import-confirm'))
+  expect(screen.getByLabelText('Tarih')).toHaveFocus()
   expect(onConfirm).not.toHaveBeenCalled()
 })

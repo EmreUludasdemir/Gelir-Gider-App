@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BarChart3,
@@ -331,6 +331,8 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showCorrectionAlert, setShowCorrectionAlert] = useState(false)
+  const [focusCorrection, setFocusCorrection] = useState(false)
+  const rowEditorRef = useRef<HTMLDivElement>(null)
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set())
   const [bulkCategoryId, setBulkCategoryId] = useState('')
   const copy = language === 'tr' ? {
@@ -511,6 +513,18 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       return Number(row.confidence || 0) < 70 || insight?.level !== 'safe'
     })
   }, [activeItem, itemInsights, rowFilter, focusedRowId])
+
+  useEffect(() => {
+    if (!focusCorrection) return
+
+    const field = rowEditorRef.current?.querySelector<HTMLElement>(
+      'input[aria-invalid="true"]:enabled, select[aria-invalid="true"]:enabled',
+    )
+    field?.focus({ preventScroll: true })
+    // Center the field so the sticky save bar cannot cover it.
+    field?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+    setFocusCorrection(false)
+  }, [focusCorrection])
 
   const activeSuggestionGroups = useMemo<CategorySuggestionGroup[]>(() => {
     if (!activeItem) {
@@ -816,6 +830,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     if (invalidItem) {
       changeView('corrections', invalidItem.id)
       setShowCorrectionAlert(true)
+      setFocusCorrection(true)
       return
     }
 
@@ -1218,7 +1233,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                   )}
                 </div>
 
-                <div className="mt-3 space-y-4">
+                <div ref={rowEditorRef} className="mt-3 space-y-4">
                   {rowFilter === 'corrections' && activeRows.length === 0 && (
                     <p role="status" className="rounded-2xl border border-border/70 p-4 text-sm text-muted-foreground">
                       {copy.noCorrections}
