@@ -54,6 +54,7 @@ Each item includes:
 - Verified in the web workbench: the correction filter totals unresolved rows across files and opens the first affected file when confirmation is blocked. A corrected row stays visible until focus leaves it.
 - The file queue shows live date, amount, and category counts. Each affected row counts once in the overall total, even when several fields need correction.
 - A blocked confirmation focuses the first invalid field in the first affected file. The focused control exposes its field-specific error as an accessible description.
+- The confirmation bar shows ready and blocked row counts together. Its primary action opens corrections while validation blocks the batch, then switches back to confirmation or retry.
 
 ### BG-003 - Parse Confidence and Review Signals
 - Priority: `P0`

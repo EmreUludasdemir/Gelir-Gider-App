@@ -339,16 +339,22 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     duplicate: 'Yinelenen',
     duplicateInBatch: (filename: string) => `Bu dosyanın ilk kopyası kuyrukta: ${filename}.`,
     previouslyImported: 'Bu ekstre daha önce içe aktarıldı.',
-    skipped: 'Yinelenen ve hatalı dosyalar kaydetme sırasında atlanır.',
+    skipped: 'Kayıt kapsamı dışındaki dosyalar atlanır.',
     noFiles: 'Kaydedilebilecek dosya kalmadı.',
     chooseCategory: 'Kategori seçin',
     categoryRequired: 'İşlem türüne uygun bir kategori seçin.',
     dateRequired: 'Geçerli bir işlem tarihi girin.',
     amountRequired: 'Geçerli bir tutar girin. Örnek 1234,56 veya 1.234,56.',
     excludedAmounts: 'Geçersiz tutarlar düzeltilene kadar toplamlara dahil edilmez.',
-    amountReviewCount: (count: number) => `${count} satırın tutarını düzeltin`,
     corrections: 'Düzeltme bekleyenler',
     correctionCount: (count: number) => `${count} satır düzeltme bekliyor`,
+    readyRows: (count: number) => `${count} satır kayda hazır`,
+    fileCount: (count: number) => `${count} dosya`,
+    retryRows: (count: number) => `${count} satır yeniden denenecek`,
+    finishCorrections: 'Toplu kayıt için önce işaretli satırları düzeltin.',
+    openCorrections: 'Düzeltmeleri aç',
+    confirm: 'İçe aktarmayı onayla',
+    cancel: 'İptal et',
     correctionFields: {
       date: (count: number) => `${count} tarih`,
       amount: (count: number) => `${count} tutar`,
@@ -376,16 +382,22 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     duplicate: 'Duplicate',
     duplicateInBatch: (filename: string) => `The first copy of this file is in the queue: ${filename}.`,
     previouslyImported: 'This statement has already been imported.',
-    skipped: 'Duplicate and failed files are skipped when saving.',
+    skipped: 'Files outside this save are skipped.',
     noFiles: 'There are no files left to save.',
     chooseCategory: 'Choose a category',
     categoryRequired: 'Choose a category for this transaction type.',
     dateRequired: 'Enter a valid transaction date.',
     amountRequired: 'Enter a valid amount, such as 1234.56 or 1,234.56.',
     excludedAmounts: 'Totals exclude invalid amounts until they are corrected.',
-    amountReviewCount: (count: number) => `Amounts to correct: ${count}`,
     corrections: 'Needs correction',
-    correctionCount: (count: number) => `${count} rows need correction`,
+    correctionCount: (count: number) => count === 1 ? '1 row needs correction' : `${count} rows need correction`,
+    readyRows: (count: number) => count === 1 ? '1 row ready to save' : `${count} rows ready to save`,
+    fileCount: (count: number) => count === 1 ? '1 file' : `${count} files`,
+    retryRows: (count: number) => count === 1 ? '1 row to retry' : `${count} rows to retry`,
+    finishCorrections: 'Correct the marked rows before saving the batch.',
+    openCorrections: 'Open corrections',
+    confirm: 'Confirm import',
+    cancel: 'Cancel',
     correctionFields: {
       date: (count: number) => count === 1 ? '1 date' : `${count} dates`,
       amount: (count: number) => count === 1 ? '1 amount' : `${count} amounts`,
@@ -822,6 +834,14 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   const allVisibleSelected = activeRows.length > 0 && activeRows.every((row) => selectedRowIds.has(row.id))
   const someVisibleSelected = activeRows.some((row) => selectedRowIds.has(row.id))
   const selectedCount = activeRows.filter((row) => selectedRowIds.has(row.id)).length
+  const hasCorrections = correctionCount > 0
+  const isRetry = confirmationFailures.size > 0
+  const readyRows = copy.readyRows(batchAnalysis.rowCount - correctionCount)
+  const saveSummary = actionableItems.length === 0
+    ? copy.noFiles
+    : hasCorrections
+      ? `${readyRows} · ${copy.correctionCount(correctionCount)}`
+      : `${copy.fileCount(actionableItems.length)} · ${isRetry ? copy.retryRows(batchAnalysis.rowCount) : readyRows}`
 
   const handleConfirm = async () => {
     if (saving) return
@@ -1478,22 +1498,19 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
 
       {/* Footer CTA Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-background/60 p-5">
-        <div>
+        <div role="status">
           <p className="text-sm font-semibold text-foreground">
-            {batchAnalysis.invalidAmountCount > 0
-              ? copy.amountReviewCount(batchAnalysis.invalidAmountCount)
-              : correctionCount > 0
-                ? copy.correctionCount(correctionCount)
-                : `${actionableItems.length} dosya · ${batchAnalysis.rowCount} satir kayda hazir`}
+            {saveSummary}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {actionableItems.length === 0 ? copy.noFiles : copy.skipped}
-          </p>
+          {hasCorrections && <p className="mt-1 text-xs text-muted-foreground">{copy.finishCorrections}</p>}
+          {actionableItems.length > 0 && items.length > actionableItems.length && (
+            <p className="mt-1 text-xs text-muted-foreground">{copy.skipped}</p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <Button variant="outline" onClick={onDiscard} className="font-semibold">
             <X className="mr-2 h-4 w-4" />
-            Iptal et
+            {copy.cancel}
           </Button>
           <Button 
             onClick={handleConfirm} 
@@ -1503,7 +1520,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
             className="btn-premium font-semibold shadow-md"
           >
             <Save className="mr-2 h-4 w-4" />
-            {confirmationFailures.size > 0 ? copy.retry : 'Importu onayla'}
+            {hasCorrections ? copy.openCorrections : isRetry ? copy.retry : copy.confirm}
           </Button>
         </div>
       </div>
