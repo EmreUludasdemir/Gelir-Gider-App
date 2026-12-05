@@ -195,6 +195,8 @@ test.describe('PDF Upload Review', () => {
     await date.fill('')
     await workbench.getByRole('combobox', { name: 'Tip' }).selectOption('income')
     const confirm = workbench.getByTestId('pdf-import-confirm')
+    await expect(confirm).toHaveAccessibleName('Düzeltmeleri aç')
+    await expect(workbench.getByText('0 satır kayda hazır · 1 satır düzeltme bekliyor')).toBeVisible()
     await confirm.press('Enter')
     await expect(date).toHaveAttribute('aria-invalid', 'true')
     await expect(date).toBeFocused()
@@ -223,6 +225,8 @@ test.describe('PDF Upload Review', () => {
     await category.selectOption('salary')
     await expect(queuedFile).toHaveCount(0)
     await expect(workbench.getByText('3 Eki 2026 · Gelir')).toBeVisible()
+    await expect(confirm).toHaveAccessibleName('İçe aktarmayı onayla')
+    await expect(workbench.getByText('1 dosya · 1 satır kayda hazır')).toBeVisible()
     await confirm.press('Enter')
 
     await expect(workbench.getByText(/Kayıt sonucu doğrulanamadı/)).toBeVisible()
