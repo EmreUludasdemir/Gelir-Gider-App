@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PdfBatchWorkbench } from '../PdfBatchWorkbench'
 import { buildUploadBatchResult, confirmPdfImportBatch, previewPdfImportBatch, type UploadPreview } from '@/lib/api'
 
@@ -54,6 +54,24 @@ const originalFetch = global.fetch
 afterEach(() => {
   global.fetch = originalFetch
   localStorage.clear()
+})
+
+it('ranks batch review signals by their source file when PDFs reuse row IDs', async () => {
+  const names = ['ilk.pdf', 'ikinci.pdf', 'ucuncu.pdf']
+  mockPreviews(...[95, 72, 40].map((confidence, index) => ({
+    ...statement,
+    fileHash: `statement-${index}`,
+    transactions: [{ ...statement.transactions[0], description: `İşlem ${index + 1}`, confidence }],
+  })))
+  const batch = await previewPdfImportBatch(names.map((name) => new File(['%PDF-1.4'], name)))
+  render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={jest.fn()} onDiscard={jest.fn()} />)
+
+  const suspiciousCounts = screen.getAllByText('Supheli', { selector: 'p' })
+  expect(suspiciousCounts.map((label) => label.nextElementSibling?.textContent)).toEqual(['1', '0'])
+  const ranked = within(screen.getByRole('region', { name: 'Öncelikli inceleme' })).getAllByRole('listitem')
+  expect(ranked).toHaveLength(2)
+  expect(ranked[0]).toHaveTextContent(/İşlem 3.*ucuncu\.pdf.*Supheli/)
+  expect(ranked[1]).toHaveTextContent(/İşlem 2.*ikinci\.pdf.*Incele/)
 })
 
 it('explains both kinds of duplicate and submits only the first copy', async () => {

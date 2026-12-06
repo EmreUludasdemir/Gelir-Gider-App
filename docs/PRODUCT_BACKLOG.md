@@ -68,6 +68,8 @@ Each item includes:
   - aggregate quality score is shown at file and batch level
   - test cases cover low-confidence scenarios
 
+- Batch review prioritizes rows flagged for review or suspicion, shows each source filename, and uses file-scoped insights for ranking and counts.
+
 ### BG-004 - Import Preview Corrections Learning Loop
 - Priority: `P1`
 - Impact: medium-high

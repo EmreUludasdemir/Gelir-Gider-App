@@ -355,6 +355,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     openCorrections: 'Düzeltmeleri aç',
     confirm: 'İçe aktarmayı onayla',
     cancel: 'İptal et',
+    priorityReview: 'Öncelikli inceleme',
     correctionFields: {
       date: (count: number) => `${count} tarih`,
       amount: (count: number) => `${count} tutar`,
@@ -398,6 +399,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     openCorrections: 'Open corrections',
     confirm: 'Confirm import',
     cancel: 'Cancel',
+    priorityReview: 'Priority review',
     correctionFields: {
       date: (count: number) => count === 1 ? '1 date' : `${count} dates`,
       amount: (count: number) => count === 1 ? '1 amount' : `${count} amounts`,
@@ -570,7 +572,15 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   }, [activeItem, itemInsights])
 
   const batchAnalysis = useMemo(() => {
-    const rows = actionableItems.flatMap((item) => item.preview.transactions)
+    const fileRows = actionableItems.flatMap(({ id, preview }) =>
+      preview.transactions.map((row) => ({
+        fileId: id,
+        filename: preview.filename,
+        row,
+        insight: itemInsights[id][row.id],
+      })),
+    )
+    const rows = fileRows.map(({ row }) => row)
     const rowsWithAmount = rows.flatMap((row) => {
       const amount = editedAmount(row)
       return amount === null ? [] : [{ ...row, amount: Math.abs(amount) }]
@@ -579,7 +589,6 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     const incomes = rowsWithAmount.filter((row) => row.type === 'income')
     const totalExpense = expenses.reduce((sum, row) => sum + row.amount, 0)
     const totalIncome = incomes.reduce((sum, row) => sum + row.amount, 0)
-    const lowConfidenceCount = rows.filter((row) => Number(row.confidence || 0) < 70).length
     const avgConfidence = rows.length > 0
       ? Math.round(rows.reduce((sum, row) => sum + Number(row.confidence || 0), 0) / rows.length)
       : 0
@@ -604,34 +613,15 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       }, {}),
     ).sort((left, right) => right.total - left.total)
 
-    const highRiskRows = [...rows]
-      .sort((left, right) => {
-        const leftInsight = actionableItems
-          .map((item) => itemInsights[item.id]?.[left.id])
-          .find(Boolean)
-        const rightInsight = actionableItems
-          .map((item) => itemInsights[item.id]?.[right.id])
-          .find(Boolean)
-
-        const riskDelta = Number(rightInsight?.score || 0) - Number(leftInsight?.score || 0)
-        if (riskDelta !== 0) {
-          return riskDelta
-        }
-
-        return Number(left.confidence || 0) - Number(right.confidence || 0)
-      })
+    const highRiskRows = fileRows
+      .filter(({ insight }) => insight.level !== 'safe')
+      .sort((left, right) =>
+        right.insight.score - left.insight.score ||
+        Number(left.row.confidence || 0) - Number(right.row.confidence || 0),
+      )
       .slice(0, 4)
 
-    const suspiciousCount = rows.filter((row) =>
-      actionableItems.some((item) => itemInsights[item.id]?.[row.id]?.level === 'suspicious'),
-    ).length
-
-    const reviewCount = rows.filter((row) =>
-      actionableItems.some((item) => {
-        const level = itemInsights[item.id]?.[row.id]?.level
-        return level === 'review' || level === 'suspicious'
-      }),
-    ).length
+    const suspiciousCount = fileRows.filter(({ insight }) => insight.level === 'suspicious').length
 
     return {
       rowCount: rows.length,
@@ -639,8 +629,6 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
       totalExpense,
       totalIncome,
       netImpact: totalIncome - totalExpense,
-      lowConfidenceCount,
-      reviewCount,
       suspiciousCount,
       avgConfidence,
       topCategories: categoryTotals.slice(0, 3),
@@ -1416,23 +1404,25 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
           ) : null}
 
           {batchAnalysis.highRiskRows.length > 0 && (
-            <div className="rounded-[26px] border border-destructive/20 bg-destructive/10 p-5">
-              <p className="text-sm font-semibold text-foreground">En kirilgan confidence satirlari</p>
-              <div className="mt-3 space-y-2">
-                {batchAnalysis.highRiskRows.map((row) => (
-                  <div key={row.id} className="rounded-2xl border border-border/70 bg-background/80 px-4 py-3">
-                    <div className="flex items-center justify-between gap-3 text-sm">
-                      <span className="font-medium text-foreground">{row.description}</span>
-                      <span className="text-destructive">
-                        {Object.values(itemInsights)
-                          .map((insights) => insights[row.id]?.label)
-                          .find(Boolean) || `%${Math.round(Number(row.confidence || 0))}`}
-                      </span>
+            <section aria-label={copy.priorityReview} className="rounded-[26px] border border-warning/25 bg-warning/10 p-5">
+              <h3 className="text-sm font-semibold text-foreground">{copy.priorityReview}</h3>
+              <ol className="mt-3 space-y-2">
+                {batchAnalysis.highRiskRows.map(({ fileId, filename, row, insight }) => (
+                  <li
+                    key={JSON.stringify([fileId, row.id])}
+                    className="flex items-start justify-between gap-3 rounded-2xl border border-border/70 bg-background/80 px-4 py-3 text-sm"
+                  >
+                    <div className="min-w-0 break-words">
+                      <p className="font-medium text-foreground">{row.description}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{filename}</p>
                     </div>
-                  </div>
+                    <span className={`shrink-0 rounded-full border px-2 py-1 text-xs font-semibold ${getReviewTone(insight.level)}`}>
+                      {insight.label}
+                    </span>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ol>
+            </section>
           )}
         </div>
       </div>
