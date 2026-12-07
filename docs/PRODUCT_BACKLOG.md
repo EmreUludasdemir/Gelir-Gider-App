@@ -69,6 +69,7 @@ Each item includes:
   - test cases cover low-confidence scenarios
 
 - Batch review prioritizes rows flagged for review or suspicion, shows each source filename, and uses file-scoped insights for ranking and counts.
+- Priority review items open the source file and move keyboard focus to the matching transaction in the editor.
 
 ### BG-004 - Import Preview Corrections Learning Loop
 - Priority: `P1`

@@ -331,7 +331,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showCorrectionAlert, setShowCorrectionAlert] = useState(false)
-  const [focusCorrection, setFocusCorrection] = useState(false)
+  const [focusTarget, setFocusTarget] = useState<'first-invalid' | { fileId: string; rowId: string } | null>(null)
   const rowEditorRef = useRef<HTMLDivElement>(null)
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set())
   const [bulkCategoryId, setBulkCategoryId] = useState('')
@@ -356,6 +356,8 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     confirm: 'İçe aktarmayı onayla',
     cancel: 'İptal et',
     priorityReview: 'Öncelikli inceleme',
+    goToRow: 'Satıra git',
+    unnamedTransaction: 'Açıklamasız işlem',
     correctionFields: {
       date: (count: number) => `${count} tarih`,
       amount: (count: number) => `${count} tutar`,
@@ -400,6 +402,8 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     confirm: 'Confirm import',
     cancel: 'Cancel',
     priorityReview: 'Priority review',
+    goToRow: 'Go to row',
+    unnamedTransaction: 'Transaction without a description',
     correctionFields: {
       date: (count: number) => count === 1 ? '1 date' : `${count} dates`,
       amount: (count: number) => count === 1 ? '1 amount' : `${count} amounts`,
@@ -529,16 +533,20 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
   }, [activeItem, itemInsights, rowFilter, focusedRowId])
 
   useEffect(() => {
-    if (!focusCorrection) return
+    if (!focusTarget) return
 
-    const field = rowEditorRef.current?.querySelector<HTMLElement>(
-      'input[aria-invalid="true"]:enabled, select[aria-invalid="true"]:enabled',
-    )
-    field?.focus({ preventScroll: true })
-    // Center the field so the sticky save bar cannot cover it.
-    field?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
-    setFocusCorrection(false)
-  }, [focusCorrection])
+    const editor = rowEditorRef.current
+    const target = focusTarget === 'first-invalid'
+      ? editor?.querySelector<HTMLElement>(
+        'input[aria-invalid="true"]:enabled, select[aria-invalid="true"]:enabled',
+      )
+      : Array.from(editor?.querySelectorAll<HTMLElement>('[data-review-row-id]') ?? [])
+        .find((heading) => activeItem?.id === focusTarget.fileId && heading.dataset.reviewRowId === focusTarget.rowId)
+    target?.focus({ preventScroll: true })
+    // Center the target so sticky controls cannot cover it.
+    target?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+    setFocusTarget(null)
+  }, [activeItem?.id, focusTarget])
 
   const activeSuggestionGroups = useMemo<CategorySuggestionGroup[]>(() => {
     if (!activeItem) {
@@ -838,7 +846,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
     if (invalidItem) {
       changeView('corrections', invalidItem.id)
       setShowCorrectionAlert(true)
-      setFocusCorrection(true)
+      setFocusTarget('first-invalid')
       return
     }
 
@@ -954,7 +962,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
 
       <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
         <div className="space-y-6">
-          <div className="rounded-[26px] border border-border/70 bg-background/75 p-5">
+          <section aria-label={copy.queue.title} className="rounded-[26px] border border-border/70 bg-background/75 p-5">
             <div className="flex items-center gap-2">
               <Layers3 className="h-5 w-5 text-primary" />
               <h3 className="font-semibold text-foreground">{copy.queue.title}</h3>
@@ -1023,7 +1031,7 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                 )
               })}
             </div>
-          </div>
+          </section>
 
           <div className="rounded-[26px] border border-border/70 bg-background/75 p-5">
             <div className="flex items-center gap-2">
@@ -1270,7 +1278,13 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
                             )}
                           </button>
                           <div>
-                            <p className="font-semibold text-foreground">{row.description}</p>
+                            <h4
+                              tabIndex={-1}
+                              data-review-row-id={row.id}
+                              className="rounded font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+                            >
+                              {row.description.trim() || copy.unnamedTransaction}
+                            </h4>
                             <p className="mt-1 text-sm text-muted-foreground">{statementDay(row.date) ? formatStatementDay.format(new Date(statementDay(row.date))) : '—'} · {row.type === 'expense' ? 'Gider' : 'Gelir'}</p>
                           </div>
                         </div>
@@ -1408,17 +1422,26 @@ export function PdfBatchWorkbench({ batch, language, onConfirm, onDiscard }: Pdf
               <h3 className="text-sm font-semibold text-foreground">{copy.priorityReview}</h3>
               <ol className="mt-3 space-y-2">
                 {batchAnalysis.highRiskRows.map(({ fileId, filename, row, insight }) => (
-                  <li
-                    key={JSON.stringify([fileId, row.id])}
-                    className="flex items-start justify-between gap-3 rounded-2xl border border-border/70 bg-background/80 px-4 py-3 text-sm"
-                  >
-                    <div className="min-w-0 break-words">
-                      <p className="font-medium text-foreground">{row.description}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{filename}</p>
-                    </div>
-                    <span className={`shrink-0 rounded-full border px-2 py-1 text-xs font-semibold ${getReviewTone(insight.level)}`}>
-                      {insight.label}
-                    </span>
+                  <li key={JSON.stringify([fileId, row.id])}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        changeView('all', fileId)
+                        setFocusTarget({ fileId, rowId: row.id })
+                      }}
+                      className="flex w-full items-start justify-between gap-3 rounded-2xl border border-border/70 bg-background/80 px-4 py-3 text-left text-sm hover:border-primary/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <span className="min-w-0 break-words">
+                        <span className="block font-medium text-foreground">{row.description.trim() || copy.unnamedTransaction}</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">{filename}</span>
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <span className={`rounded-full border px-2 py-1 text-xs font-semibold ${getReviewTone(insight.level)}`}>
+                          {insight.label}
+                        </span>
+                        <span className="text-xs font-semibold text-primary">{copy.goToRow}</span>
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ol>
