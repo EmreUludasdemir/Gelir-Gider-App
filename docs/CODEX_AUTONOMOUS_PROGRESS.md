@@ -95,3 +95,10 @@
 - Implemented: carry the source file and its row insight through aggregation, ranking and rendering. The priority list shows up to four flagged transactions with their filenames. [Actual Budget’s import documentation](https://actualbudget.org/docs/transactions/importing/) provided context on bank-supplied IDs, and [React’s list guidance](https://react.dev/learn/rendering-lists) informed the composite render key.
 - Verification: reproduced a count of three for one suspicious transaction with repeated IDs. The regression now reports one and confirms the ranked labels and filenames. Web lint, the production build with TypeScript checks, and all 45 Jest tests passed. Both PDF Chromium scenarios passed at desktop and 390 px widths with mocked HTTP responses.
 - Next: let users open the source file and jump directly to a flagged transaction from the priority list.
+
+## 2026-12-07 — Jump from priority review to a PDF transaction (BG-003)
+
+- Baseline: default branch resolved to `claude/finance-tracker-app-01CwGjpwSVn1dh1sqZnkDXvU` at `c29a20d`. PRs #10–#22 are open and there are no open issues. PR #22 passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/47585688421) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/47585688436).
+- Implemented: each priority item opens the source PDF in the editor and moves focus to the transaction heading. The full row view provides context for the selected transaction. [Copilot’s transaction review shortcut](https://help.copilot.money/en/articles/9834331-adding-widgets) and [W3C focus order guidance](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html) informed the direct action.
+- Verification: web lint, TypeScript in the production build, and all 45 Jest tests passed. Both PDF scenarios passed at desktop and 390 px in Chromium with mocked API responses. Coverage includes file switches with shared row IDs, keyboard activation, focus, and visibility.
+- Next: audit repeated dashboard quick actions and consolidate the highest-impact duplicated entry point across desktop and mobile.

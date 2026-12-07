@@ -56,6 +56,10 @@ afterEach(() => {
   localStorage.clear()
 })
 
+function fileQueue() {
+  return within(screen.getByRole('region', { name: 'Dosya kuyruğu' }))
+}
+
 it('ranks batch review signals by their source file when PDFs reuse row IDs', async () => {
   const names = ['ilk.pdf', 'ikinci.pdf', 'ucuncu.pdf']
   mockPreviews(...[95, 72, 40].map((confidence, index) => ({
@@ -72,6 +76,15 @@ it('ranks batch review signals by their source file when PDFs reuse row IDs', as
   expect(ranked).toHaveLength(2)
   expect(ranked[0]).toHaveTextContent(/İşlem 3.*ucuncu\.pdf.*Supheli/)
   expect(ranked[1]).toHaveTextContent(/İşlem 2.*ikinci\.pdf.*Incele/)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sadece dusuk guven' }))
+  fireEvent.click(within(ranked[0]).getByRole('button', { name: /Satıra git/ }))
+  expect(fileQueue().getByRole('button', { name: /ucuncu\.pdf/, pressed: true })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'İşlem 3' })).toHaveFocus()
+
+  fireEvent.click(within(ranked[1]).getByRole('button', { name: /Satıra git/ }))
+  expect(fileQueue().getByRole('button', { name: /ikinci\.pdf/, pressed: true })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'İşlem 2' })).toHaveFocus()
 })
 
 it('explains both kinds of duplicate and submits only the first copy', async () => {
@@ -94,9 +107,9 @@ it('explains both kinds of duplicate and submits only the first copy', async () 
   })
   render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={onConfirm} onDiscard={jest.fn()} />)
 
-  fireEvent.click(screen.getByRole('button', { name: /eski-ekstre\.pdf/ }))
+  fireEvent.click(fileQueue().getByRole('button', { name: /eski-ekstre\.pdf/ }))
   expect(screen.getByText('Bu ekstre daha önce içe aktarıldı.')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: /ekstre-kopya\.pdf/ }))
+  fireEvent.click(fileQueue().getByRole('button', { name: /ekstre-kopya\.pdf/ }))
   expect(screen.getByText('Bu dosyanın ilk kopyası kuyrukta: ekstre.pdf.')).toBeVisible()
   expect(screen.queryByRole('checkbox', { name: /import anyway/i })).toBeNull()
   expect(screen.getByText('1 dosya · 1 satır kayda hazır')).toBeVisible()
@@ -159,7 +172,7 @@ it('preserves edited rows and retries only rejections received before saving', a
     .mockResolvedValueOnce(successResponse)
 
   render(<PdfBatchWorkbench batch={batch} language="tr" onConfirm={confirmPdfImportBatch} onDiscard={jest.fn()} />)
-  fireEvent.click(screen.getByRole('button', { name: /ikinci\.pdf/ }))
+  fireEvent.click(fileQueue().getByRole('button', { name: /ikinci\.pdf/ }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Aciklama' }), {
     target: { value: 'Düzeltilmiş açıklama' },
   })
@@ -168,13 +181,13 @@ it('preserves edited rows and retries only rejections received before saving', a
   fireEvent.click(confirm)
   expect(screen.getByRole('textbox', { name: 'Aciklama' })).toBeDisabled()
   await waitFor(() => expect(confirm).toHaveTextContent('Başarısız dosyaları yeniden dene'))
-  expect(screen.queryByRole('button', { name: /ilk\.pdf/ })).toBeNull()
+  expect(fileQueue().queryByRole('button', { name: /ilk\.pdf/ })).toBeNull()
   expect(screen.getByRole('textbox', { name: 'Aciklama' })).toHaveValue('Düzeltilmiş açıklama')
   expect(screen.getByText('1 dosya · 1 satır yeniden denenecek')).toBeVisible()
 
   fireEvent.click(confirm)
   await waitFor(() => expect(screen.getByText(/Bu ekstrenin kayıt sonucu doğrulanamadı/)).toBeVisible())
-  expect(screen.queryByRole('button', { name: /ikinci\.pdf/ })).toBeNull()
+  expect(fileQueue().queryByRole('button', { name: /ikinci\.pdf/ })).toBeNull()
   expect(screen.getByRole('textbox', { name: 'Aciklama' })).toHaveValue('Test işlemi')
   expect(confirm).toBeDisabled()
   expect(fetchMock.mock.calls.map(([, request]) => JSON.parse(request.body).fileHash)).toEqual([
@@ -383,14 +396,14 @@ it('filters correction rows across files and keeps a repaired row mounted until 
   expect(screen.getByText('2 satır kayda hazır · 2 satır düzeltme bekliyor')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Düzeltmeleri aç' })).toBeEnabled()
   fireEvent.click(screen.getByRole('button', { name: 'Düzeltme bekleyenler (2)' }))
-  expect(screen.queryByRole('button', { name: /hazir\.pdf/ })).not.toBeInTheDocument()
-  const secondFile = screen.getByRole('button', { name: /ikinci\.pdf/ })
+  expect(fileQueue().queryByRole('button', { name: /hazir\.pdf/ })).not.toBeInTheDocument()
+  const secondFile = fileQueue().getByRole('button', { name: /ikinci\.pdf/ })
   expect(secondFile).toHaveAttribute('aria-pressed', 'true')
   expect(secondFile).toHaveTextContent('1 tarih')
   expect(secondFile).toHaveTextContent('Düzeltme gerekli')
   expect(screen.getAllByLabelText('Tarih')).toHaveLength(1)
 
-  fireEvent.click(screen.getByRole('button', { name: /ucuncu\.pdf/ }))
+  fireEvent.click(fileQueue().getByRole('button', { name: /ucuncu\.pdf/ }))
   fireEvent.click(screen.getByTestId('pdf-import-confirm'))
   expect(secondFile).toHaveAttribute('aria-pressed', 'true')
   expect(onConfirm).not.toHaveBeenCalled()
@@ -407,8 +420,8 @@ it('filters correction rows across files and keeps a repaired row mounted until 
   fireEvent.blur(date)
   expect(screen.queryByLabelText('Tarih')).not.toBeInTheDocument()
 
-  fireEvent.click(screen.getByRole('button', { name: /ucuncu\.pdf/ }))
-  expect(screen.queryByRole('button', { name: /ikinci\.pdf/ })).not.toBeInTheDocument()
+  fireEvent.click(fileQueue().getByRole('button', { name: /ucuncu\.pdf/ }))
+  expect(fileQueue().queryByRole('button', { name: /ikinci\.pdf/ })).not.toBeInTheDocument()
   expect(screen.getByLabelText('Tarih')).toHaveValue('')
   fireEvent.click(screen.getByTestId('pdf-import-confirm'))
   expect(screen.getByLabelText('Tarih')).toHaveFocus()
