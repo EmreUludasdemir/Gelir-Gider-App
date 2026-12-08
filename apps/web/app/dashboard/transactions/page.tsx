@@ -1,6 +1,7 @@
 ﻿'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Keyboard, ListChecks } from 'lucide-react'
 import { useTransactions, useRefreshAll, useDuplicateGroups } from '@/lib/hooks'
 import { TransactionTable } from '@/components/dashboard/TransactionTable'
@@ -16,8 +17,20 @@ import { useRealtimeRefresh } from '@/contexts/RealtimeContext'
 import { useAuth } from '@/components/auth-provider'
 import { usePreferences } from '@/lib/PreferencesContext'
 import { useTranslation } from '@/lib/translations'
+import { NEW_TRANSACTION_PARAM } from '@/lib/transaction-entry'
 
 const SEARCH_INPUT_ID = 'transactions-search-input'
+const TRANSACTION_FORM_ID = 'manual-transaction-panel'
+
+function updateFormVisibility(open: boolean) {
+  const url = new URL(window.location.href)
+  if (open) {
+    url.searchParams.set(NEW_TRANSACTION_PARAM, '1')
+  } else {
+    url.searchParams.delete(NEW_TRANSACTION_PARAM)
+  }
+  window.history.replaceState(null, '', url)
+}
 
 function isTypingTarget(target: EventTarget | null) {
   const element = target as HTMLElement | null
@@ -33,10 +46,30 @@ function isTypingTarget(target: EventTarget | null) {
 }
 
 export default function TransactionsPage() {
+  return (
+    <Suspense fallback={<TransactionsLoading />}>
+      <TransactionsContent />
+    </Suspense>
+  )
+}
+
+function TransactionsLoading() {
+  const { language } = usePreferences()
+  const { t } = useTranslation(language)
+  return (
+    <div className="flex items-center justify-center min-h-[400px]">
+      <Spinner size="lg" label={t('loading')} />
+    </div>
+  )
+}
+
+function TransactionsContent() {
   const { user } = useAuth()
   const { language } = usePreferences()
   const { t } = useTranslation(language)
-  const [showForm, setShowForm] = useState(false)
+  const showForm = useSearchParams().get(NEW_TRANSACTION_PARAM) === '1'
+  const formRef = useRef<HTMLElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
   const [filters, setFilters] = useState<Record<string, string>>({})
   const { data: transactions, error, isLoading, mutate: mutateTransactions } = useTransactions(filters)
   const { data: duplicateGroups } = useDuplicateGroups({ days: 90, windowDays: 1, amountTolerance: 0 })
@@ -52,6 +85,15 @@ export default function TransactionsPage() {
   }, [duplicateGroups])
   const duplicateCount = duplicateIds.size
 
+  const closeForm = useCallback(() => {
+    updateFormVisibility(false)
+    toggleRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (showForm && !isLoading && !error) formRef.current?.focus()
+  }, [error, isLoading, showForm])
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -62,14 +104,15 @@ export default function TransactionsPage() {
 
       if (isTypingTarget(event.target)) {
         if (event.key === 'Escape' && showForm) {
-          setShowForm(false)
+          closeForm()
         }
         return
       }
 
       if (event.key.toLowerCase() === 'n') {
         event.preventDefault()
-        setShowForm((prev) => !prev)
+        if (showForm) closeForm()
+        else updateFormVisibility(true)
       }
 
       if (event.key === '/' || event.key.toLowerCase() === 'f') {
@@ -79,25 +122,21 @@ export default function TransactionsPage() {
 
       if (event.key === 'Escape' && showForm) {
         event.preventDefault()
-        setShowForm(false)
+        closeForm()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [showForm])
+  }, [closeForm, showForm])
 
   const handleSuccess = async () => {
-    setShowForm(false)
+    closeForm()
     await refreshAll()
   }
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <Spinner size="lg" label={t('loading')} />
-      </div>
-    )
+    return <TransactionsLoading />
   }
 
   if (error) {
@@ -131,14 +170,29 @@ export default function TransactionsPage() {
             <ExportButton transactions={transactions} />
           )}
           <Button
-            onClick={() => setShowForm(!showForm)}
+            ref={toggleRef}
+            onClick={() => showForm ? closeForm() : updateFormVisibility(true)}
             variant="primary"
             data-testid="add-transaction-toggle"
+            aria-expanded={showForm}
+            aria-controls={showForm ? TRANSACTION_FORM_ID : undefined}
           >
             {showForm ? t('close_form') : t('new_transaction')}
           </Button>
         </div>
       </div>
+
+      {showForm && (
+        <section
+          id={TRANSACTION_FORM_ID}
+          ref={formRef}
+          tabIndex={-1}
+          aria-label={t('manual_transaction')}
+          className="max-w-2xl rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+        >
+          <ManualTransactionForm onSuccess={handleSuccess} />
+        </section>
+      )}
 
       <div className="rounded-2xl border border-border/70 bg-card/70 px-4 py-3 text-xs text-muted-foreground backdrop-blur-sm">
         <p className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -172,12 +226,6 @@ export default function TransactionsPage() {
         onFilterChange={setFilters}
         onReset={() => setFilters({})}
       />
-
-      {showForm && (
-        <div className="max-w-2xl">
-          <ManualTransactionForm onSuccess={handleSuccess} />
-        </div>
-      )}
 
       {transactions && transactions.length > 0 ? (
         <TransactionTable

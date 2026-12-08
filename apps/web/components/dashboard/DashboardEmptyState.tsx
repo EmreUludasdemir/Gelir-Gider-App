@@ -3,11 +3,10 @@
 import Link from 'next/link'
 import { ArrowRight, FileUp, LineChart, WalletCards } from 'lucide-react'
 import { usePreferences } from '@/lib/PreferencesContext'
-import { useTranslation } from '@/lib/translations'
+import { NEW_TRANSACTION_HREF } from '@/lib/transaction-entry'
 
 export function DashboardEmptyState() {
   const { language } = usePreferences()
-  const { t } = useTranslation(language)
   
   const labels = language === 'tr' ? {
     badge: 'İlk kurulum',
@@ -18,7 +17,7 @@ export function DashboardEmptyState() {
     pdfCta: 'Import Studio\'yu aç',
     manualTitle: 'Manuel işlem ekle',
     manualBody: 'Gelir veya gider kaydını hızlıca oluştur, kategori ve not ekle.',
-    manualCta: 'İşlem merkezine git',
+    manualCta: 'İşlem ekle',
     goalTitle: 'Hedef kur',
     goalBody: 'Tasarruf hedefine erken başlarsan dashboard daha anlamlı sinyaller üretir.',
     goalCta: 'Hedefleri aç',
@@ -31,7 +30,7 @@ export function DashboardEmptyState() {
     pdfCta: 'Open Import Studio',
     manualTitle: 'Add manual transaction',
     manualBody: 'Quickly create an income or expense record, add category and notes.',
-    manualCta: 'Go to Transaction Center',
+    manualCta: 'Add transaction',
     goalTitle: 'Set a goal',
     goalBody: 'If you start your savings goal early, dashboard will generate more meaningful signals.',
     goalCta: 'Open Goals',
@@ -64,7 +63,7 @@ export function DashboardEmptyState() {
             cta={labels.pdfCta}
           />
           <ActionCard
-            href="/dashboard/transactions"
+            href={NEW_TRANSACTION_HREF}
             icon={WalletCards}
             title={labels.manualTitle}
             body={labels.manualBody}
