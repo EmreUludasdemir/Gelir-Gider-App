@@ -3,7 +3,8 @@
 import { Suspense } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { FileUp, ListOrdered, PieChart, Repeat, PlusCircle } from 'lucide-react'
+import { FileUp, ListOrdered, PieChart, Repeat } from 'lucide-react'
+import { NewTransactionLink } from '@/components/layout/NewTransactionLink'
 import { 
   useSummary, 
   useTransactions, 
@@ -178,7 +179,10 @@ export default function DashboardPage() {
       </div>
 
       <div className="pt-4">
-        <h3 className="text-lg font-bold text-foreground mb-4">Quick Actions</h3>
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h3 className="text-lg font-bold text-foreground">Quick Actions</h3>
+          <NewTransactionLink />
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <QuickActionCard 
             href="/dashboard/upload" 

@@ -64,6 +64,32 @@ test.describe('Dashboard', () => {
     await expect(page.getByTitle('E2E Kahve Harcamasi')).toBeVisible()
   })
 
+  for (const width of [1280, 390]) {
+    test(`opens the manual form from the dashboard at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/dashboard')
+
+      const entry = page.getByRole('link', { name: /^(İşlem Ekle|Add Transaction)$/i })
+      await expect(entry).toHaveCount(1)
+      await entry.click()
+      await expect(page).toHaveURL(/\/dashboard\/transactions\?new=1$/)
+      const form = page.locator('#manual-transaction-panel')
+      const toggle = page.getByTestId('add-transaction-toggle')
+      await expect(form).toBeFocused()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await expect(entry).toHaveCount(0)
+
+      await page.keyboard.press('Escape')
+      await expect(page).toHaveURL(/\/dashboard\/transactions$/)
+      await expect(form).toHaveCount(0)
+      await expect(toggle).toBeFocused()
+      await page.keyboard.press('n')
+      await expect(form).toBeFocused()
+      await page.goBack()
+      await expect(page).toHaveURL(/\/dashboard$/)
+    })
+  }
+
   test('applies quick expense filter', async ({ page }) => {
     await page.goto('/dashboard/transactions')
 

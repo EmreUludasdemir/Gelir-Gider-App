@@ -1,6 +1,6 @@
 import { Header } from '@/components/layout/Header'
 import { Sidebar } from '@/components/layout/Sidebar'
-import { FloatingActionButton } from '@/components/layout/FloatingActionButton'
+import { NewTransactionLink } from '@/components/layout/NewTransactionLink'
 
 export default function DashboardLayout({
   children,
@@ -40,7 +40,7 @@ export default function DashboardLayout({
         </main>
       </div>
 
-      <FloatingActionButton />
+      <NewTransactionLink floating />
     </div>
   )
 }

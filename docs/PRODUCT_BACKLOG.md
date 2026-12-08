@@ -97,6 +97,8 @@ Each item includes:
   - shows upcoming bills and budget pressure
   - layout works on desktop and mobile
 
+- The desktop quick action, mobile shortcut, and empty-state card open the same manual transaction form directly.
+
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`
 - Impact: high

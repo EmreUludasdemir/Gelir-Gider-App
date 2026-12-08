@@ -102,3 +102,10 @@
 - Implemented: each priority item opens the source PDF in the editor and moves focus to the transaction heading. The full row view provides context for the selected transaction. [Copilot’s transaction review shortcut](https://help.copilot.money/en/articles/9834331-adding-widgets) and [W3C focus order guidance](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html) informed the direct action.
 - Verification: web lint, TypeScript in the production build, and all 45 Jest tests passed. Both PDF scenarios passed at desktop and 390 px in Chromium with mocked API responses. Coverage includes file switches with shared row IDs, keyboard activation, focus, and visibility.
 - Next: audit repeated dashboard quick actions and consolidate the highest-impact duplicated entry point across desktop and mobile.
+
+## 2026-12-08 — Open the transaction form from dashboard shortcuts (BG-005)
+
+- Baseline: default branch at `c29a20d`. PRs #10–#23 are open and there are no open issues. PR #23 passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/47719611803) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/47719611802).
+- Implemented: replace the mobile button's unhandled event with the same direct form link used by desktop. The empty dashboard card uses the same URL. The Transactions page uses its own form toggle, focuses the form when opened, and returns focus to the toggle on close. [Monzo's home-screen action](https://monzo.com/help/payments-getting-started/web-low-balance) informed placement, and [Next.js 14's native history API guidance](https://nextjs.org/docs/14/app/building-your-application/routing/linking-and-navigating) informed query state.
+- Verification: web lint, production build with TypeScript checks, 45 Jest tests, and all 10 dashboard Chromium scenarios passed. Mocked browser coverage verifies the link at 1280 px and 390 px, keyboard reopening, focus, browser Back, and manual submission.
+- Next: make transaction list links with `type=income` or `type=expense` apply the matching filter and show it in the filter controls.
