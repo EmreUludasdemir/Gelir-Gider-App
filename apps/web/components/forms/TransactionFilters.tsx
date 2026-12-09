@@ -7,9 +7,9 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
 import { usePreferences } from '@/lib/PreferencesContext'
 import { useTranslation } from '@/lib/translations'
+import type { TransactionType } from '@/lib/api'
 
 interface FilterState {
-  type?: string
   categoryId?: string
   source?: string
   dateFrom?: string
@@ -22,8 +22,9 @@ interface FilterState {
 
 interface TransactionFiltersProps {
   searchInputId?: string
+  transactionType: TransactionType | ''
+  onTypeChange: (type: string) => void
   onFilterChange: (filters: Record<string, string>) => void
-  onReset: () => void
 }
 
 const CATEGORIES = [
@@ -69,7 +70,7 @@ function useDebounce<T>(value: T, delay: number): T {
   return debouncedValue
 }
 
-export function TransactionFilters({ searchInputId, onFilterChange, onReset }: TransactionFiltersProps) {
+export function TransactionFilters({ searchInputId, transactionType, onTypeChange, onFilterChange }: TransactionFiltersProps) {
   const { language } = usePreferences()
   const { t } = useTranslation(language)
   const [filters, setFilters] = useState<FilterState>({})
@@ -147,10 +148,14 @@ export function TransactionFilters({ searchInputId, onFilterChange, onReset }: T
     setFilters({})
     setSearchValue('')
     setActiveQuickFilter(null)
-    onReset()
+    onFilterChange({})
+    onTypeChange('')
   }
 
-  const activeFilterCount = Object.values(filters).filter(v => v && v !== '').length
+  const activeFilterCount = Object.values(filters).filter(Boolean).length + Number(Boolean(transactionType))
+  const selectedQuickFilter = transactionType === 'expense'
+    ? activeFilterCount === 1 ? 'expense-all' : activeQuickFilter
+    : null
 
   const now = new Date()
   const today = formatDateInput(now)
@@ -161,30 +166,32 @@ export function TransactionFilters({ searchInputId, onFilterChange, onReset }: T
   const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0)
 
   const quickFilters = language === 'tr' ? [
-    { id: 'expense-all', label: 'Tüm Giderler', filters: { type: 'expense' } },
-    { id: 'expense-this-month', label: 'Bu Ay Gider', filters: { type: 'expense', dateFrom: formatDateInput(thisMonthStart), dateTo: today } },
-    { id: 'expense-last-month', label: 'Geçen Ay Gider', filters: { type: 'expense', dateFrom: formatDateInput(lastMonthStart), dateTo: formatDateInput(lastMonthEnd) } },
-    { id: 'expense-last-7', label: 'Son 7 Gün', filters: { type: 'expense', dateFrom: formatDateInput(last7Days), dateTo: today } },
-    { id: 'expense-big', label: 'Büyük Gider (>=1000)', filters: { type: 'expense', minAmount: '1000' } },
-    { id: 'expense-pdf', label: 'PDF Gider', filters: { type: 'expense', source: 'pdf' } },
-    { id: 'expense-subscription', label: 'Abonelik', filters: { type: 'expense', categoryId: 'subscription' } },
+    { id: 'expense-all', label: 'Tüm Giderler', filters: {} },
+    { id: 'expense-this-month', label: 'Bu Ay Gider', filters: { dateFrom: formatDateInput(thisMonthStart), dateTo: today } },
+    { id: 'expense-last-month', label: 'Geçen Ay Gider', filters: { dateFrom: formatDateInput(lastMonthStart), dateTo: formatDateInput(lastMonthEnd) } },
+    { id: 'expense-last-7', label: 'Son 7 Gün', filters: { dateFrom: formatDateInput(last7Days), dateTo: today } },
+    { id: 'expense-big', label: 'Büyük Gider (>=1000)', filters: { minAmount: '1000' } },
+    { id: 'expense-pdf', label: 'PDF Gider', filters: { source: 'pdf' } },
+    { id: 'expense-subscription', label: 'Abonelik', filters: { categoryId: 'subscription' } },
   ] : [
-    { id: 'expense-all', label: 'All Expenses', filters: { type: 'expense' } },
-    { id: 'expense-this-month', label: 'This Month', filters: { type: 'expense', dateFrom: formatDateInput(thisMonthStart), dateTo: today } },
-    { id: 'expense-last-month', label: 'Last Month', filters: { type: 'expense', dateFrom: formatDateInput(lastMonthStart), dateTo: formatDateInput(lastMonthEnd) } },
-    { id: 'expense-last-7', label: 'Last 7 Days', filters: { type: 'expense', dateFrom: formatDateInput(last7Days), dateTo: today } },
-    { id: 'expense-big', label: 'Large (>=1000)', filters: { type: 'expense', minAmount: '1000' } },
-    { id: 'expense-pdf', label: 'PDF Imports', filters: { type: 'expense', source: 'pdf' } },
-    { id: 'expense-subscription', label: 'Subscriptions', filters: { type: 'expense', categoryId: 'subscription' } },
+    { id: 'expense-all', label: 'All Expenses', filters: {} },
+    { id: 'expense-this-month', label: 'This Month', filters: { dateFrom: formatDateInput(thisMonthStart), dateTo: today } },
+    { id: 'expense-last-month', label: 'Last Month', filters: { dateFrom: formatDateInput(lastMonthStart), dateTo: formatDateInput(lastMonthEnd) } },
+    { id: 'expense-last-7', label: 'Last 7 Days', filters: { dateFrom: formatDateInput(last7Days), dateTo: today } },
+    { id: 'expense-big', label: 'Large (>=1000)', filters: { minAmount: '1000' } },
+    { id: 'expense-pdf', label: 'PDF Imports', filters: { source: 'pdf' } },
+    { id: 'expense-subscription', label: 'Subscriptions', filters: { categoryId: 'subscription' } },
   ]
 
   const applyQuickFilter = (id: string, nextFilters: FilterState) => {
     setActiveQuickFilter(id)
+    setSearchValue('')
     applyFilters(nextFilters)
+    onTypeChange('expense')
   }
 
   return (
-    <Card className={isApplying ? 'animate-inline-feedback ring-2 ring-primary/20 transition-all' : 'animate-fade-in-soft transition-all'}>
+    <Card role="region" aria-label={t('filter')} className={isApplying ? 'animate-inline-feedback ring-2 ring-primary/20 transition-all' : 'animate-fade-in-soft transition-all'}>
       <CardContent className="pt-6">
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -214,7 +221,8 @@ export function TransactionFilters({ searchInputId, onFilterChange, onReset }: T
               {quickFilters.map((filter) => (
                 <Button
                   key={filter.id}
-                  variant={activeQuickFilter === filter.id ? 'primary' : 'outline'}
+                  variant={selectedQuickFilter === filter.id ? 'primary' : 'outline'}
+                  aria-pressed={selectedQuickFilter === filter.id}
                   size="sm"
                   onClick={() => applyQuickFilter(filter.id, filter.filters)}
                   className="motion-safe:transition-all motion-safe:duration-200 motion-safe:hover:-translate-y-0.5"
@@ -236,8 +244,11 @@ export function TransactionFilters({ searchInputId, onFilterChange, onReset }: T
 
             <Select
               label={t('type')}
-              value={filters.type || ''}
-              onChange={(e) => handleChange('type', e.target.value)}
+              value={transactionType}
+              onChange={(e) => {
+                setActiveQuickFilter(null)
+                onTypeChange(e.target.value)
+              }}
               options={[
                 { value: '', label: t('all_types') },
                 { value: 'income', label: t('income') },

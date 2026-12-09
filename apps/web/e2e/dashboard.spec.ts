@@ -98,12 +98,48 @@ test.describe('Dashboard', () => {
       return url.pathname.endsWith('/transactions') && url.searchParams.get('type') === 'expense'
     })
 
-    await page.getByRole('button', { name: /T[üu]m Giderler/i }).click()
+    const preset = page.getByRole('button', { name: /T[üu]m Giderler/i })
+    await preset.click()
     await filteredResponse
+    await expect(preset).toHaveAttribute('aria-pressed', 'true')
+    await expect(page).toHaveURL(/\?type=expense$/)
 
     await expect(page.getByTitle('Kira Odemesi', { exact: true })).toBeVisible()
     await expect(page.getByTitle('Migros Market')).toBeVisible()
     await expect(page.getByTitle('Mart Maasi')).toHaveCount(0)
+  })
+
+  test('syncs the transaction type link with the filters and browser history', async ({ page }) => {
+    await page.goto('/dashboard/transactions?type=income&new=1')
+    const type = page.getByRole('region', { name: 'Filtrele' }).getByRole('combobox', { name: 'Tür' })
+    await expect(type).toHaveValue('income')
+    await expect(page.getByTitle('Mart Maasi')).toBeVisible()
+    await expect(page.getByTitle('Migros Market')).toHaveCount(0)
+
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(/\?type=income$/)
+    await type.selectOption('expense')
+    await expect(page).toHaveURL(/\?type=expense$/)
+    await expect(page.getByTitle('Migros Market')).toBeVisible()
+    await expect(page.getByTitle('Mart Maasi')).toHaveCount(0)
+    await page.reload()
+    await expect(type).toHaveValue('expense')
+
+    await page.getByRole('button', { name: 'Göster', exact: true }).click()
+    await page.getByRole('button', { name: 'Filtreleri Temizle' }).click()
+    await expect(page).toHaveURL(/\/dashboard\/transactions$/)
+    await expect(type).toHaveValue('')
+    await expect(page.getByTitle('Mart Maasi')).toBeVisible()
+    await expect(page.getByTitle('Migros Market')).toBeVisible()
+    await page.goBack()
+    await expect(type).toHaveValue('expense')
+    await page.goBack()
+    await expect(type).toHaveValue('income')
+
+    await page.goto('/dashboard/transactions?type=unknown')
+    await expect(type).toHaveValue('')
+    await expect(page.getByTitle('Mart Maasi')).toBeVisible()
+    await expect(page.getByTitle('Migros Market')).toBeVisible()
   })
 
   test('suggests similar transaction clusters and applies a category to the whole cluster', async ({ page, isMobile }) => {

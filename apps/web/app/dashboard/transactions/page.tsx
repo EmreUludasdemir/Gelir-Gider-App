@@ -32,6 +32,18 @@ function updateFormVisibility(open: boolean) {
   window.history.replaceState(null, '', url)
 }
 
+function changeTransactionType(type: string) {
+  const url = new URL(window.location.href)
+  if (type === 'income' || type === 'expense') {
+    if (url.searchParams.get('type') === type) return
+    url.searchParams.set('type', type)
+  } else {
+    if (!url.searchParams.has('type')) return
+    url.searchParams.delete('type')
+  }
+  window.history.pushState(null, '', url)
+}
+
 function isTypingTarget(target: EventTarget | null) {
   const element = target as HTMLElement | null
   if (!element) return false
@@ -67,11 +79,16 @@ function TransactionsContent() {
   const { user } = useAuth()
   const { language } = usePreferences()
   const { t } = useTranslation(language)
-  const showForm = useSearchParams().get(NEW_TRANSACTION_PARAM) === '1'
+  const searchParams = useSearchParams()
+  const showForm = searchParams.get(NEW_TRANSACTION_PARAM) === '1'
+  const typeParam = searchParams.get('type')
+  const transactionType = typeParam === 'income' || typeParam === 'expense' ? typeParam : ''
   const formRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const [filters, setFilters] = useState<Record<string, string>>({})
-  const { data: transactions, error, isLoading, mutate: mutateTransactions } = useTransactions(filters)
+  const { data: transactions, error, isLoading, mutate: mutateTransactions } = useTransactions(
+    transactionType ? { ...filters, type: transactionType } : filters,
+  )
   const { data: duplicateGroups } = useDuplicateGroups({ days: 90, windowDays: 1, amountTolerance: 0 })
   const refreshAll = useRefreshAll()
 
@@ -91,8 +108,8 @@ function TransactionsContent() {
   }, [])
 
   useEffect(() => {
-    if (showForm && !isLoading && !error) formRef.current?.focus()
-  }, [error, isLoading, showForm])
+    if (showForm) formRef.current?.focus()
+  }, [showForm])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -135,20 +152,6 @@ function TransactionsContent() {
     await refreshAll()
   }
 
-  if (isLoading) {
-    return <TransactionsLoading />
-  }
-
-  if (error) {
-    return (
-      <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
-        <p className="text-destructive">
-          {t('server_error')}
-        </p>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6" id="main-content">
       {/* Breadcrumbs */}
@@ -161,12 +164,14 @@ function TransactionsContent() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-foreground">{t('all_transactions')}</h1>
-          <p className="text-muted-foreground mt-1">
-            {t('total_transactions', { count: transactions?.length || 0 })}
-          </p>
+          {!isLoading && !error && (
+            <p className="text-muted-foreground mt-1">
+              {t('total_transactions', { count: transactions?.length || 0 })}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
-          {transactions && transactions.length > 0 && (
+          {!error && transactions && transactions.length > 0 && (
             <ExportButton transactions={transactions} />
           )}
           <Button
@@ -205,14 +210,14 @@ function TransactionsContent() {
         </p>
       </div>
 
-      {transactions && transactions.length > 0 && (
+      {!error && transactions && transactions.length > 0 && (
         <TransactionInsightsPanel
           transactions={transactions}
           duplicateCount={duplicateCount}
         />
       )}
 
-      {transactions && transactions.length > 0 && (
+      {!error && transactions && transactions.length > 0 && (
         <SimilarTransactionClusters
           transactions={transactions}
           onApplied={async () => {
@@ -223,11 +228,18 @@ function TransactionsContent() {
 
       <TransactionFilters
         searchInputId={SEARCH_INPUT_ID}
+        transactionType={transactionType}
+        onTypeChange={changeTransactionType}
         onFilterChange={setFilters}
-        onReset={() => setFilters({})}
       />
 
-      {transactions && transactions.length > 0 ? (
+      {isLoading ? (
+        <TransactionsLoading />
+      ) : error ? (
+        <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
+          {t('server_error')}
+        </p>
+      ) : transactions && transactions.length > 0 ? (
         <TransactionTable
           transactions={transactions}
           title="Tüm İşlemler"

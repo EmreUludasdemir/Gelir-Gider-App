@@ -172,6 +172,8 @@ Each item includes:
 
 ## Epic 4: Smart Transaction Management
 
+- Transaction links support `type=income` and `type=expense`. The type selector and results follow the URL across reloads and browser history.
+
 ### BG-012 - Bulk Transaction Editing
 - Priority: `P0`
 - Impact: high
