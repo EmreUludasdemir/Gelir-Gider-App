@@ -1,6 +1,7 @@
 ﻿'use client'
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Keyboard, ListChecks } from 'lucide-react'
 import { useTransactions, useRefreshAll, useDuplicateGroups } from '@/lib/hooks'
@@ -8,7 +9,7 @@ import { TransactionTable } from '@/components/dashboard/TransactionTable'
 import { SimilarTransactionClusters } from '@/components/dashboard/transactions/SimilarTransactionClusters'
 import { TransactionInsightsPanel } from '@/components/dashboard/transactions/TransactionInsightsPanel'
 import { ManualTransactionForm } from '@/components/forms/ManualTransactionForm'
-import { TransactionFilters } from '@/components/forms/TransactionFilters'
+import { TransactionFilters, type FilterState } from '@/components/forms/TransactionFilters'
 import { ExportButton } from '@/components/ui/ExportButton'
 import { Spinner } from '@/components/ui/Spinner'
 import { Button } from '@/components/ui/Button'
@@ -85,10 +86,24 @@ function TransactionsContent() {
   const transactionType = typeParam === 'income' || typeParam === 'expense' ? typeParam : ''
   const formRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
-  const [filters, setFilters] = useState<Record<string, string>>({})
-  const { data: transactions, error, isLoading, mutate: mutateTransactions } = useTransactions(
-    transactionType ? { ...filters, type: transactionType } : filters,
+  const [filters, setFilters] = useState<FilterState>({})
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const { search = '', ...otherFilters } = filters
+  useEffect(() => {
+    if (!search) {
+      setDebouncedSearch('')
+      return
+    }
+    const timer = setTimeout(() => setDebouncedSearch(search), 300)
+    return () => clearTimeout(timer)
+  }, [search])
+
+  const query = Object.fromEntries(
+    Object.entries({ ...otherFilters, search: search && debouncedSearch, type: transactionType })
+      .filter((entry): entry is [string, string] => Boolean(entry[1])),
   )
+  const hasActiveFilters = Object.keys(query).length > 0
+  const { data: transactions, error, isLoading, mutate: mutateTransactions } = useTransactions(query)
   const { data: duplicateGroups } = useDuplicateGroups({ days: 90, windowDays: 1, amountTolerance: 0 })
   const refreshAll = useRefreshAll()
 
@@ -152,6 +167,13 @@ function TransactionsContent() {
     await refreshAll()
   }
 
+  const resetFilters = () => {
+    setFilters({})
+    setDebouncedSearch('')
+    changeTransactionType('')
+    document.getElementById(SEARCH_INPUT_ID)?.focus()
+  }
+
   return (
     <div className="space-y-6" id="main-content">
       {/* Breadcrumbs */}
@@ -164,7 +186,7 @@ function TransactionsContent() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-foreground">{t('all_transactions')}</h1>
-          {!isLoading && !error && (
+          {!isLoading && !error && transactions && (
             <p className="text-muted-foreground mt-1">
               {t('total_transactions', { count: transactions?.length || 0 })}
             </p>
@@ -230,10 +252,12 @@ function TransactionsContent() {
         searchInputId={SEARCH_INPUT_ID}
         transactionType={transactionType}
         onTypeChange={changeTransactionType}
+        filters={filters}
         onFilterChange={setFilters}
+        onReset={resetFilters}
       />
 
-      {isLoading ? (
+      {isLoading || (!transactions && !error) ? (
         <TransactionsLoading />
       ) : error ? (
         <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
@@ -248,9 +272,23 @@ function TransactionsContent() {
           onRefresh={mutateTransactions}
         />
       ) : (
-        <div className="p-8 text-center bg-card rounded-2xl border border-border">
-          <p className="text-muted-foreground">Henüz işlem yok. Yeni işlem ekleyin veya PDF yükleyin.</p>
-        </div>
+        <section aria-label={t('transactions')} className="rounded-2xl border border-border bg-card p-6 text-center sm:p-8">
+          <h2 className="text-lg font-semibold text-foreground">
+            {hasActiveFilters ? t('no_matching_transactions') : t('no_transactions')}
+          </h2>
+          {hasActiveFilters ? (
+            <Button className="mt-4" variant="secondary" onClick={resetFilters}>
+              {t('clear_filters')}
+            </Button>
+          ) : (
+            <Link
+              href="/dashboard/upload"
+              className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-border px-4 py-2 font-medium text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {t('upload_pdf')}
+            </Link>
+          )}
+        </section>
       )}
     </div>
   )

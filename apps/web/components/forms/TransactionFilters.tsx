@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback } from 'react'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Button } from '@/components/ui/Button'
@@ -9,7 +9,7 @@ import { usePreferences } from '@/lib/PreferencesContext'
 import { useTranslation } from '@/lib/translations'
 import type { TransactionType } from '@/lib/api'
 
-interface FilterState {
+export interface FilterState {
   categoryId?: string
   source?: string
   dateFrom?: string
@@ -24,7 +24,9 @@ interface TransactionFiltersProps {
   searchInputId?: string
   transactionType: TransactionType | ''
   onTypeChange: (type: string) => void
-  onFilterChange: (filters: Record<string, string>) => void
+  filters: FilterState
+  onFilterChange: (filters: FilterState) => void
+  onReset: () => void
 }
 
 const CATEGORIES = [
@@ -53,64 +55,12 @@ const CATEGORIES = [
 
 const formatDateInput = (date: Date) => date.toISOString().split('T')[0]
 
-// Debounce hook
-function useDebounce<T>(value: T, delay: number): T {
-  const [debouncedValue, setDebouncedValue] = useState<T>(value)
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedValue(value)
-    }, delay)
-
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [value, delay])
-
-  return debouncedValue
-}
-
-export function TransactionFilters({ searchInputId, transactionType, onTypeChange, onFilterChange }: TransactionFiltersProps) {
+export function TransactionFilters({ searchInputId, transactionType, onTypeChange, filters, onFilterChange, onReset }: TransactionFiltersProps) {
   const { language } = usePreferences()
   const { t } = useTranslation(language)
-  const [filters, setFilters] = useState<FilterState>({})
   const [isExpanded, setIsExpanded] = useState(false)
   const [activeQuickFilter, setActiveQuickFilter] = useState<string | null>(null)
-  const [searchValue, setSearchValue] = useState('')
   const [isApplying, setIsApplying] = useState(false)
-  
-  // Debounce search input
-  const debouncedSearch = useDebounce(searchValue, 300)
-  const isFirstRender = useRef(true)
-  const latestFiltersRef = useRef<FilterState>({})
-  const buildCleanFilters = useCallback(
-    (nextFilters: FilterState) =>
-      Object.entries(nextFilters).reduce((acc, [k, v]) => {
-        if (v && v !== '') acc[k] = v
-        return acc
-      }, {} as Record<string, string>),
-    [],
-  )
-
-  useEffect(() => {
-    latestFiltersRef.current = filters
-  }, [filters])
-
-  // Apply debounced search
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false
-      return
-    }
-
-    if ((latestFiltersRef.current.search || '') === debouncedSearch) {
-      return
-    }
-
-    const nextFilters = { ...latestFiltersRef.current, search: debouncedSearch }
-    setFilters(nextFilters)
-    onFilterChange(buildCleanFilters(nextFilters))
-  }, [buildCleanFilters, debouncedSearch, onFilterChange])
 
   const getMonthOptions = useCallback(() => {
     const months = []
@@ -129,8 +79,7 @@ export function TransactionFilters({ searchInputId, transactionType, onTypeChang
 
   const applyFilters = (nextFilters: FilterState) => {
     setIsApplying(true)
-    setFilters(nextFilters)
-    onFilterChange(buildCleanFilters(nextFilters))
+    onFilterChange(nextFilters)
     // Visual feedback
     setTimeout(() => setIsApplying(false), 200)
   }
@@ -142,14 +91,6 @@ export function TransactionFilters({ searchInputId, transactionType, onTypeChang
       nextFilters.month = ''
     }
     applyFilters(nextFilters)
-  }
-
-  const handleReset = () => {
-    setFilters({})
-    setSearchValue('')
-    setActiveQuickFilter(null)
-    onFilterChange({})
-    onTypeChange('')
   }
 
   const activeFilterCount = Object.values(filters).filter(Boolean).length + Number(Boolean(transactionType))
@@ -185,7 +126,6 @@ export function TransactionFilters({ searchInputId, transactionType, onTypeChang
 
   const applyQuickFilter = (id: string, nextFilters: FilterState) => {
     setActiveQuickFilter(id)
-    setSearchValue('')
     applyFilters(nextFilters)
     onTypeChange('expense')
   }
@@ -238,8 +178,11 @@ export function TransactionFilters({ searchInputId, transactionType, onTypeChang
               id={searchInputId}
               label={t('search')}
               placeholder={t('search_transactions')}
-              value={searchValue}
-              onChange={(e) => setSearchValue(e.target.value)}
+              value={filters.search || ''}
+              onChange={(e) => {
+                setActiveQuickFilter(null)
+                onFilterChange({ ...filters, search: e.target.value })
+              }}
             />
 
             <Select
@@ -349,7 +292,10 @@ export function TransactionFilters({ searchInputId, transactionType, onTypeChang
 
               {activeFilterCount > 0 && (
                 <div className="flex justify-end animate-fade-in">
-                  <Button variant="secondary" onClick={handleReset}>
+                  <Button variant="secondary" onClick={() => {
+                    setActiveQuickFilter(null)
+                    onReset()
+                  }}>
                     {t('clear_filters')}
                   </Button>
                 </div>
