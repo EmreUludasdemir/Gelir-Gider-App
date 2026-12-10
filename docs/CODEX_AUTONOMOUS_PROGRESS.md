@@ -116,3 +116,10 @@
 - Implemented: the URL supplies the income or expense filter for the first request and the selected control. The selector, expense presets, and reset update the type in browser history. Other query parameters remain available to the manual form, and filter controls stay mounted while results load. [Next.js 14's native History API](https://nextjs.org/docs/14/app/building-your-application/routing/linking-and-navigating) and [Copilot's transaction filters](https://help.copilot.money/en/articles/9554412-transactions-tab-overview) informed the implementation.
 - Verification: 45 Jest tests and all 11 dashboard Chromium scenarios passed with mocked API responses. Coverage includes income and expense links, reload, reset, browser Back, unsupported types, and coexistence with the manual form.
 - Next: distinguish an empty transaction history from a filter with no matches and offer a direct way to clear the active filters.
+
+## 2026-12-10 — Give empty transaction results a recovery action
+
+- Baseline: default branch at `c29a20d`, the recent draft stack remains open, and there are no open issues. PR #25 passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/48192369853) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/48192369649).
+- Implemented: show a filter reset for zero matches and a PDF upload link for an empty history. Both reset entry points now use the same controlled filter state, clear the debounced search and URL type, and focus the search field. [Stack Overflow's empty-state pattern](https://stackoverflow.design/system/components/empty-states) and [Copilot's transaction filtering](https://help.copilot.money/en/articles/9554412-transactions-tab-overview) informed the distinction.
+- Verification: web lint, production build with TypeScript, all 45 Jest tests, and all 13 mocked Chromium dashboard scenarios passed. The mobile reset scenario checks focus, the visible transaction, and the restored results count. The empty-history scenario checks the PDF upload link.
+- Next: add retry for failed transaction requests and keep the active filters available while retrying.

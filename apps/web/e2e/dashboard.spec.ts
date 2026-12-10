@@ -109,6 +109,31 @@ test.describe('Dashboard', () => {
     await expect(page.getByTitle('Mart Maasi')).toHaveCount(0)
   })
 
+  test('clears all filters directly from empty search results', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/dashboard/transactions?type=expense')
+    const search = page.locator('#transactions-search-input')
+    await search.fill('no-matching-merchant')
+    const results = page.getByRole('region', { name: 'İşlemler', exact: true })
+    await expect(results.getByRole('heading', { name: 'Filtrelere uyan işlem bulunamadı' })).toBeVisible()
+    await results.getByRole('button', { name: 'Filtreleri Temizle' }).press('Enter')
+    await expect(page).toHaveURL(/\/dashboard\/transactions$/)
+    await expect(search).toHaveValue('')
+    await expect(search).toBeFocused()
+    await expect(page.getByRole('region', { name: 'Filtrele' }).getByRole('combobox', { name: 'Tür' })).toHaveValue('')
+    await expect(page.getByText('Toplam 4 işlem', { exact: true })).toBeVisible()
+    await expect(page.getByText('Mart Maasi', { exact: true }).filter({ visible: true })).toBeVisible()
+  })
+
+  test('offers PDF upload when the transaction history is empty', async ({ page }) => {
+    await mockAppRoutes(page, { transactions: [] })
+    await page.goto('/dashboard/transactions')
+    const results = page.getByRole('region', { name: 'İşlemler', exact: true })
+    await expect(results.getByRole('heading', { name: 'Henüz işlem yok' })).toBeVisible()
+    await expect(results.getByRole('link', { name: 'PDF Yükle' })).toHaveAttribute('href', '/dashboard/upload')
+    await expect(results.getByRole('button', { name: 'Filtreleri Temizle' })).toHaveCount(0)
+  })
+
   test('syncs the transaction type link with the filters and browser history', async ({ page }) => {
     await page.goto('/dashboard/transactions?type=income&new=1')
     const type = page.getByRole('region', { name: 'Filtrele' }).getByRole('combobox', { name: 'Tür' })
