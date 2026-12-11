@@ -6,6 +6,50 @@ async function selectPdfTransactions(page: Page) {
   await page.getByLabel('Tum PDF islemlerini sec').check()
 }
 
+test('retries a failed transaction request with the same active filters', async ({ page }) => {
+  const consoleMonitor = trackUnexpectedConsoleErrors(page, { ignoredPatterns: ['status of 503'] })
+  await seedAuthenticatedSession(page)
+  await mockAppRoutes(page)
+  let requests = 0
+  let releaseResponse!: () => void
+  const responseGate = new Promise<void>((resolve) => { releaseResponse = resolve })
+  await page.route((url) => url.pathname.endsWith('/transactions') &&
+    url.searchParams.get('type') === 'expense' &&
+    url.searchParams.get('search') === 'Kira', async (route) => {
+    requests += 1
+    if (requests === 1) {
+      await route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+      return
+    }
+    await responseGate
+    await route.fallback()
+  })
+
+  await page.goto('/dashboard/transactions?type=expense')
+  const filters = page.getByRole('region', { name: 'Filtrele' })
+  const search = page.locator('#transactions-search-input')
+  await search.fill('Kira')
+  const results = page.getByRole('region', { name: 'İşlemler', exact: true })
+  await expect(results.getByRole('alert')).toHaveText('İşlemler yüklenemedi.')
+
+  try {
+    const retry = results.getByRole('button', { name: 'Tekrar Dene' })
+    await retry.press('Enter')
+    await expect.poll(() => requests).toBe(2)
+    await expect(retry).toBeDisabled()
+    await expect(results.getByRole('status')).toHaveText('İşlemler yeniden yükleniyor…')
+    await expect(search).toHaveValue('Kira')
+    await expect(filters.getByRole('combobox', { name: 'Tür' })).toHaveValue('expense')
+    await expect(page).toHaveURL(/\?type=expense$/)
+  } finally {
+    releaseResponse()
+  }
+  await expect(results.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByTitle('Kira Odemesi', { exact: true })).toBeVisible()
+  await expect(page.getByTitle('Migros Market')).toHaveCount(0)
+  await consoleMonitor.assertClean()
+})
+
 test.describe('Dashboard', () => {
   let consoleMonitor: ReturnType<typeof trackUnexpectedConsoleErrors>
 
