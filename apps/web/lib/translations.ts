@@ -110,6 +110,8 @@ export const translations: Record<Language, Record<string, string>> = {
     // Empty States
     no_transactions: 'Henüz işlem yok',
     no_matching_transactions: 'Filtrelere uyan işlem bulunamadı',
+    transactions_load_error: 'İşlemler yüklenemedi.',
+    transactions_retrying: 'İşlemler yeniden yükleniyor…',
     add_first_transaction: 'İlk işleminizi ekleyin ve finansal verilerinizi görmeye başlayın.',
     start_tracking: 'Takibe Başla',
     
@@ -258,6 +260,8 @@ export const translations: Record<Language, Record<string, string>> = {
     // Empty States
     no_transactions: 'No transactions yet',
     no_matching_transactions: 'No transactions match these filters',
+    transactions_load_error: 'Transactions couldn’t be loaded.',
+    transactions_retrying: 'Retrying transaction list…',
     add_first_transaction: 'Add your first transaction and start seeing your financial data.',
     start_tracking: 'Start Tracking',
     

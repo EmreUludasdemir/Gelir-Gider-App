@@ -123,3 +123,10 @@
 - Implemented: show a filter reset for zero matches and a PDF upload link for an empty history. Both reset entry points now use the same controlled filter state, clear the debounced search and URL type, and focus the search field. [Stack Overflow's empty-state pattern](https://stackoverflow.design/system/components/empty-states) and [Copilot's transaction filtering](https://help.copilot.money/en/articles/9554412-transactions-tab-overview) informed the distinction.
 - Verification: web lint, production build with TypeScript, all 45 Jest tests, and all 13 mocked Chromium dashboard scenarios passed. The mobile reset scenario checks focus, the visible transaction, and the restored results count. The empty-history scenario checks the PDF upload link.
 - Next: add retry for failed transaction requests and keep the active filters available while retrying.
+
+## 2026-12-11 — Retry failed transaction requests in place
+
+- Baseline: the detected default branch is at `c29a20d`, the recent draft stack remains open, and there are no open issues. PR #26 passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/48437141110) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/48437144130).
+- Implemented: add a localized retry action to the results panel. The bound [SWR revalidation](https://swr.vercel.app/docs/mutation) reuses the current filtered request. The action remains in place and signals pending work as suggested by [Carbon's inline loading guidance](https://www.carbondesignsystem.com/building-blocks/core/components/inline-loading/guidelines).
+- Verification: web lint, the production build with TypeScript, 45 Jest tests, and all 14 Chromium dashboard scenarios passed. The new browser scenario simulates HTTP 503, pauses the retry to verify pending state, and checks that expense and search filters survive recovery.
+- Next: establish a clearer dashboard KPI hierarchy for balance, income, and spending on narrow screens.

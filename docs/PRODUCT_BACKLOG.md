@@ -174,6 +174,7 @@ Each item includes:
 
 - Transaction links support `type=income` and `type=expense`. The type selector and results follow the URL across reloads and browser history.
 - Empty filtered results offer a clear action that restores the full list and returns focus to search. Empty history offers PDF upload.
+- Failed transaction requests expose an inline retry and retain the current filters and search term.
 
 ### BG-012 - Bulk Transaction Editing
 - Priority: `P0`

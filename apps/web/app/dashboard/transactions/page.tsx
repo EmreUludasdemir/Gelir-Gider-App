@@ -103,7 +103,7 @@ function TransactionsContent() {
       .filter((entry): entry is [string, string] => Boolean(entry[1])),
   )
   const hasActiveFilters = Object.keys(query).length > 0
-  const { data: transactions, error, isLoading, mutate: mutateTransactions } = useTransactions(query)
+  const { data: transactions, error, isLoading, isValidating, mutate: mutateTransactions } = useTransactions(query)
   const { data: duplicateGroups } = useDuplicateGroups({ days: 90, windowDays: 1, amountTolerance: 0 })
   const refreshAll = useRefreshAll()
 
@@ -257,13 +257,29 @@ function TransactionsContent() {
         onReset={resetFilters}
       />
 
-      {isLoading || (!transactions && !error) ? (
+      {error ? (
+        <section aria-label={t('transactions')} className="rounded-2xl border border-destructive/20 bg-destructive/5 p-6">
+          <p role="alert" className="font-semibold text-destructive">{t('transactions_load_error')}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              aria-disabled={isValidating}
+              className="aria-disabled:opacity-50"
+              onClick={() => {
+                if (!isValidating) void mutateTransactions()
+              }}
+            >
+              {t('retry')}
+            </Button>
+            <span role="status" className="text-sm text-muted-foreground">
+              {isValidating ? t('transactions_retrying') : ''}
+            </span>
+          </div>
+        </section>
+      ) : isLoading || !transactions ? (
         <TransactionsLoading />
-      ) : error ? (
-        <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
-          {t('server_error')}
-        </p>
-      ) : transactions && transactions.length > 0 ? (
+      ) : transactions.length > 0 ? (
         <TransactionTable
           transactions={transactions}
           title="Tüm İşlemler"
