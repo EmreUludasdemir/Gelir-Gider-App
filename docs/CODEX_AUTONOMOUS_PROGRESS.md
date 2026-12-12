@@ -130,3 +130,11 @@
 - Implemented: add a localized retry action to the results panel. The bound [SWR revalidation](https://swr.vercel.app/docs/mutation) reuses the current filtered request. The action remains in place and signals pending work as suggested by [Carbon's inline loading guidance](https://www.carbondesignsystem.com/building-blocks/core/components/inline-loading/guidelines).
 - Verification: web lint, the production build with TypeScript, 45 Jest tests, and all 14 Chromium dashboard scenarios passed. The new browser scenario simulates HTTP 503, pauses the retry to verify pending state, and checks that expense and search filters survive recovery.
 - Next: establish a clearer dashboard KPI hierarchy for balance, income, and spending on narrow screens.
+
+## 2026-12-12 — Prioritize the monthly cash flow summary (BG-005)
+
+- Baseline: default branch at `c29a20d`, recent stacked drafts open, and no open issues. PR #27 passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/48678614499) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/48678614492).
+- Implemented: show net balance, income, and expenses together above the five supporting indicators. Preserve the sign of negative balances, use localized labels and number formats, and keep long amounts inside the narrow layout. The layout draws on [Copilot Money's cash flow grouping](https://help.copilot.money/en/articles/9682232-cash-flow-tab-overview) and [W3C's 320 CSS pixel reflow criterion](https://www.w3.org/WAI/WCAG22/Understanding/reflow).
+- Verification: web lint, production build with TypeScript, 45 Jest tests, and all 15 mocked Chromium dashboard scenarios passed. The new scenario checks signed values, label order, and summary overflow at 320 px.
+- Hosted follow-up: two auth smoke assertions expected the old English KPI label. They now verify the named monthly overview after login and registration. All 22 auth and dashboard scenarios passed locally.
+- Next: show when a dashboard ratio is unavailable because its denominator is missing or zero, while preserving valid zero percentages.

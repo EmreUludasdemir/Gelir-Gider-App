@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { trackUnexpectedConsoleErrors } from './console'
-import { mockAppRoutes, seedAuthenticatedSession } from './helpers'
+import { defaultTransactions, mockAppRoutes, seedAuthenticatedSession } from './helpers'
 
 async function selectPdfTransactions(page: Page) {
   await page.getByLabel('Tum PDF islemlerini sec').check()
@@ -66,16 +66,14 @@ test.describe('Dashboard', () => {
   test('renders dashboard 2.0 components', async ({ page }) => {
     await page.goto('/dashboard')
 
-    await expect(page.getByText('Income', { exact: true }).first()).toBeVisible({ timeout: 20000 })
-    
-    // Check KPIs
-    await expect(page.getByText('Income', { exact: true })).toBeVisible()
-    await expect(page.getByText('Expenses', { exact: true })).toBeVisible()
-    await expect(page.getByText('Savings Rate', { exact: true })).toBeVisible()
-    await expect(page.getByText('Budget Usage', { exact: true })).toBeVisible()
-    await expect(page.getByText('Recurring Load', { exact: true })).toBeVisible()
-    await expect(page.getByText('Upcoming Bills', { exact: true })).toBeVisible()
-    await expect(page.getByText('Risky Budgets', { exact: true })).toBeVisible()
+    const summary = page.getByRole('region', { name: 'Aylık özet' })
+    await expect(summary.getByText('Net bakiye', { exact: true })).toBeVisible({ timeout: 20000 })
+    await expect(summary.getByText('Gelir', { exact: true })).toBeVisible()
+    await expect(summary.getByText('Gider', { exact: true })).toBeVisible()
+    const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
+    for (const name of ['Tasarruf oranı', 'Bütçe kullanımı', 'Düzenli gider payı', 'Yaklaşan ödemeler', 'Bütçe uyarıları']) {
+      await expect(indicators.getByText(name, { exact: true })).toBeVisible()
+    }
 
     // Check Sections
     await expect(page.getByRole('heading', { name: 'Budget Pressure' })).toBeVisible()
@@ -92,6 +90,19 @@ test.describe('Dashboard', () => {
     // Legacy assertions that were valid for transactions list
     await expect(page.getByTitle('Mart Maasi')).toBeVisible()
     await expect(page.getByTitle('Migros Market')).toBeVisible()
+  })
+
+  test('keeps the signed monthly totals readable at 320 pixels', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    await mockAppRoutes(page, { transactions: [{ ...defaultTransactions[1], amount: -1234567890.12 }] })
+    await page.goto('/dashboard')
+
+    const summary = page.getByRole('region', { name: 'Aylık özet' })
+    await expect(summary.locator('dt')).toHaveText(['Net bakiye', 'Gelir', 'Gider'])
+    await expect(summary.locator('dd')).toHaveText(['-₺1.234.567.890,12', '₺0,00', '₺1.234.567.890,12'])
+    await expect(summary.getByText('Gider', { exact: true })).toBeInViewport()
+    expect(await summary.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await expect(page.getByText('Net bakiye', { exact: true })).toHaveCount(1)
   })
 
   test('submits a manual transaction from transactions page', async ({ page }) => {
