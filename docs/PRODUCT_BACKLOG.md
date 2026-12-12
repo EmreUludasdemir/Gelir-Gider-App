@@ -98,6 +98,7 @@ Each item includes:
   - layout works on desktop and mobile
 
 - The desktop quick action, mobile shortcut, and empty-state card open the same manual transaction form directly.
+- The monthly overview groups the signed net balance with income and spending. Five supporting indicators follow in a separate responsive section.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`

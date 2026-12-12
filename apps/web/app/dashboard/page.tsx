@@ -65,12 +65,11 @@ export default function DashboardPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="h-64 w-full bg-muted rounded-[32px] animate-pulse" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="h-24 bg-muted rounded-2xl animate-pulse" />
-          <div className="h-24 bg-muted rounded-2xl animate-pulse" />
-          <div className="h-24 bg-muted rounded-2xl animate-pulse" />
-          <div className="h-24 bg-muted rounded-2xl animate-pulse" />
+        <div className="h-60 w-full bg-muted rounded-[28px] animate-pulse md:h-48" />
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="h-24 rounded-2xl bg-muted animate-pulse last:col-span-2 sm:last:col-span-1" />
+          ))}
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="h-64 bg-muted rounded-[32px] animate-pulse" />
@@ -131,7 +130,6 @@ export default function DashboardPage() {
   // Derived Metrics for Dashboard 2.0
   const income = summary.totals.income
   const expense = summary.totals.expense
-  const balance = summary.totals.balance
   const savingsRate = income > 0 ? (income - expense) / income : 0
   
   const totalBudgetLimit = budgets?.reduce((sum, b) => sum + b.limitAmount, 0) || 0
@@ -153,9 +151,6 @@ export default function DashboardPage() {
       />
 
       <Dashboard2KPIs 
-        income={income}
-        expense={expense}
-        balance={balance}
         savingsRate={savingsRate}
         budgetUsage={budgetUsage}
         recurringLoad={recurringLoad}
