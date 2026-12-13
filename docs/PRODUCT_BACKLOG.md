@@ -99,6 +99,7 @@ Each item includes:
 
 - The desktop quick action, mobile shortcut, and empty-state card open the same manual transaction form directly.
 - The monthly overview groups the signed net balance with income and spending. Five supporting indicators follow in a separate responsive section.
+- Savings, budget usage, and recurring cost ratios explain unavailable inputs and retain valid zero percentages.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`

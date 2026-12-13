@@ -4,7 +4,7 @@ import { usePreferences } from '@/lib/PreferencesContext'
 
 interface Dashboard2HeroProps {
   summary: DashboardSummary
-  budgetUsage: number
+  budgetUsage: number | null
   overbudgetCount: number
 }
 
@@ -16,7 +16,7 @@ export function Dashboard2Hero({ summary, budgetUsage, overbudgetCount }: Dashbo
     style: 'currency',
     currency: 'TRY',
   })
-  const isCritical = overbudgetCount > 2 || budgetUsage > 1
+  const isCritical = overbudgetCount > 2 || (budgetUsage !== null && budgetUsage > 1)
   const isWarning = income < expense || overbudgetCount > 0
   const statusTone = isCritical ? 'text-destructive' : isWarning ? 'text-warning' : 'text-success'
   const statusText = overbudgetCount > 0

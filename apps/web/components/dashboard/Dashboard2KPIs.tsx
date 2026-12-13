@@ -2,9 +2,11 @@ import { Percent, PieChart, Repeat, AlertTriangle, Calendar, type LucideIcon } f
 import { usePreferences } from '@/lib/PreferencesContext'
 
 interface Dashboard2KPIsProps {
-  savingsRate: number
-  budgetUsage: number
-  recurringLoad: number
+  savingsRate: number | null
+  budgetUsage: number | null
+  recurringLoad: number | null
+  hasBudgetData: boolean
+  hasExpenses: boolean
   upcomingCount: number
   riskyCategoriesCount: number
 }
@@ -43,12 +45,30 @@ function KPICard({ title, value, subtitle, icon: Icon, tone = 'default' }: KPICa
 
 export function Dashboard2KPIs(props: Dashboard2KPIsProps) {
   const { language } = usePreferences()
+  const { savingsRate, budgetUsage, recurringLoad, hasBudgetData, hasExpenses } = props
   const isTurkish = language === 'tr'
   const percent = new Intl.NumberFormat(isTurkish ? 'tr-TR' : 'en-US', {
     style: 'percent',
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   })
+
+  const unavailable = isTurkish ? 'Hesaplanamadı' : 'Unavailable'
+  const savingsSubtitle = savingsRate === null
+    ? (isTurkish ? 'Bu ay gelir kaydı yok' : 'No income this month')
+    : (isTurkish ? 'Toplam gelirin payı' : 'Of total income')
+  const savingsTone = savingsRate === null
+    ? 'default'
+    : savingsRate >= 0.2 ? 'success' : savingsRate < 0 ? 'danger' : 'default'
+  const budgetTone = budgetUsage === null
+    ? 'default'
+    : budgetUsage > 1 ? 'danger' : budgetUsage > 0.8 ? 'warning' : 'success'
+  const budgetSubtitle = hasBudgetData
+    ? (isTurkish ? 'Bütçe limiti yok' : 'No budget limit')
+    : (isTurkish ? 'Bütçe verisi yüklenemedi' : 'Budget data could not load')
+  const recurringSubtitle = hasExpenses
+    ? (isTurkish ? 'Abonelik verisi yüklenemedi' : 'Subscription data could not load')
+    : (isTurkish ? 'Bu ay gider kaydı yok' : 'No expenses this month')
 
   return (
     <section aria-labelledby="dashboard-supporting-metrics">
@@ -58,24 +78,25 @@ export function Dashboard2KPIs(props: Dashboard2KPIsProps) {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
         <KPICard
           title={isTurkish ? 'Tasarruf oranı' : 'Savings rate'}
-          value={percent.format(props.savingsRate)}
-          subtitle={isTurkish ? 'Toplam gelirin payı' : 'Of total income'}
+          value={savingsRate === null ? unavailable : percent.format(savingsRate)}
+          subtitle={savingsSubtitle}
           icon={Percent}
-          tone={props.savingsRate >= 0.2 ? 'success' : props.savingsRate > 0 ? 'default' : 'danger'}
+          tone={savingsTone}
         />
 
         <KPICard
           title={isTurkish ? 'Bütçe kullanımı' : 'Budget usage'}
-          value={percent.format(props.budgetUsage)}
+          value={budgetUsage === null ? unavailable : percent.format(budgetUsage)}
+          subtitle={budgetUsage === null ? budgetSubtitle : undefined}
           icon={PieChart}
-          tone={props.budgetUsage > 1 ? 'danger' : props.budgetUsage > 0.8 ? 'warning' : 'success'}
+          tone={budgetTone}
         />
         <KPICard
           title={isTurkish ? 'Düzenli gider payı' : 'Recurring costs'}
-          value={percent.format(props.recurringLoad)}
-          subtitle={isTurkish ? 'Aylık giderlerin payı' : 'Of monthly expenses'}
+          value={recurringLoad === null ? unavailable : percent.format(recurringLoad)}
+          subtitle={recurringLoad === null ? recurringSubtitle : (isTurkish ? 'Aylık giderlerin payı' : 'Of monthly expenses')}
           icon={Repeat}
-          tone={props.recurringLoad > 0.5 ? 'warning' : 'default'}
+          tone={recurringLoad !== null && recurringLoad > 0.5 ? 'warning' : 'default'}
         />
         <KPICard
           title={isTurkish ? 'Yaklaşan ödemeler' : 'Upcoming payments'}
