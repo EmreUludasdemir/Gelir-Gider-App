@@ -130,16 +130,18 @@ export default function DashboardPage() {
   // Derived Metrics for Dashboard 2.0
   const income = summary.totals.income
   const expense = summary.totals.expense
-  const savingsRate = income > 0 ? (income - expense) / income : 0
+  const savingsRate = income > 0 ? (income - expense) / income : null
   
   const totalBudgetLimit = budgets?.reduce((sum, b) => sum + b.limitAmount, 0) || 0
   const totalBudgetSpent = budgets?.reduce((sum, b) => sum + (b.spent || 0), 0) || 0
-  const budgetUsage = totalBudgetLimit > 0 ? totalBudgetSpent / totalBudgetLimit : 0
+  const budgetUsage = totalBudgetLimit > 0 ? totalBudgetSpent / totalBudgetLimit : null
   const overbudgetCount = budgets?.filter(b => (b.spent || 0) > b.limitAmount).length || 0
   const riskyCategoriesCount = budgets?.filter(b => ((b.spent || 0) / b.limitAmount) >= 0.7).length || 0
 
-  const monthlyRecurring = subscriptionSummary?.totalMonthly || 0
-  const recurringLoad = expense > 0 ? monthlyRecurring / expense : 0
+  const hasExpenses = expense > 0
+  const recurringLoad = hasExpenses && subscriptionSummary
+    ? subscriptionSummary.totalMonthly / expense
+    : null
   const upcomingCount = subscriptionSummary?.upcomingPayments?.length || 0
 
   return (
@@ -154,6 +156,8 @@ export default function DashboardPage() {
         savingsRate={savingsRate}
         budgetUsage={budgetUsage}
         recurringLoad={recurringLoad}
+        hasBudgetData={budgets !== undefined}
+        hasExpenses={hasExpenses}
         upcomingCount={upcomingCount}
         riskyCategoriesCount={riskyCategoriesCount}
       />

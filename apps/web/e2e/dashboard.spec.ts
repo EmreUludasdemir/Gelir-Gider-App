@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { trackUnexpectedConsoleErrors } from './console'
-import { defaultTransactions, mockAppRoutes, seedAuthenticatedSession } from './helpers'
+import { defaultBudgetStatus, defaultTransactions, mockAppRoutes, seedAuthenticatedSession } from './helpers'
 
 async function selectPdfTransactions(page: Page) {
   await page.getByLabel('Tum PDF islemlerini sec').check()
@@ -50,6 +50,23 @@ test('retries a failed transaction request with the same active filters', async 
   await consoleMonitor.assertClean()
 })
 
+test('keeps the overview visible when ratio data requests fail', async ({ page }) => {
+  const consoleMonitor = trackUnexpectedConsoleErrors(page, { ignoredPatterns: ['status of 503'] })
+  await seedAuthenticatedSession(page)
+  await mockAppRoutes(page)
+  await page.route(/\/(budgets\/status|subscriptions\/summary)(?:\?|$)/, (route) =>
+    route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+  )
+  await page.goto('/dashboard')
+
+  await expect(page.getByRole('region', { name: 'Aylık özet' })).toBeVisible()
+  const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
+  await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(2)
+  await expect(indicators.getByText('Bütçe verisi yüklenemedi')).toBeVisible()
+  await expect(indicators.getByText('Abonelik verisi yüklenemedi')).toBeVisible()
+  await consoleMonitor.assertClean()
+})
+
 test.describe('Dashboard', () => {
   let consoleMonitor: ReturnType<typeof trackUnexpectedConsoleErrors>
 
@@ -92,9 +109,43 @@ test.describe('Dashboard', () => {
     await expect(page.getByTitle('Migros Market')).toBeVisible()
   })
 
+  test('shows zero percentages when all three ratios can be calculated', async ({ page }) => {
+    await mockAppRoutes(page, {
+      transactions: [
+        defaultTransactions[0],
+        { ...defaultTransactions[1], amount: -defaultTransactions[0].amount },
+      ],
+      budgets: [{
+        ...defaultBudgetStatus[1],
+        spent: 0,
+        remaining: defaultBudgetStatus[1].limitAmount,
+        percentage: 0,
+      }],
+      subscriptions: [],
+    })
+    await page.goto('/dashboard')
+
+    const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
+    await expect(indicators.getByText('%0,0', { exact: true })).toHaveCount(3)
+    await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(0)
+  })
+
+  test('explains when recurring costs have no expenses to compare with', async ({ page }) => {
+    await mockAppRoutes(page, { transactions: [defaultTransactions[0]] })
+    await page.goto('/dashboard')
+
+    const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
+    await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(1)
+    await expect(indicators.getByText('Bu ay gider kaydı yok')).toBeVisible()
+    await expect(indicators.getByText('%100,0', { exact: true })).toBeVisible()
+  })
+
   test('keeps the signed monthly totals readable at 320 pixels', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 })
-    await mockAppRoutes(page, { transactions: [{ ...defaultTransactions[1], amount: -1234567890.12 }] })
+    await mockAppRoutes(page, {
+      transactions: [{ ...defaultTransactions[1], amount: -1234567890.12 }],
+      budgets: [],
+    })
     await page.goto('/dashboard')
 
     const summary = page.getByRole('region', { name: 'Aylık özet' })
@@ -103,6 +154,11 @@ test.describe('Dashboard', () => {
     await expect(summary.getByText('Gider', { exact: true })).toBeInViewport()
     expect(await summary.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
     await expect(page.getByText('Net bakiye', { exact: true })).toHaveCount(1)
+    const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
+    await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(2)
+    await expect(indicators.getByText('Bu ay gelir kaydı yok')).toBeVisible()
+    await expect(indicators.getByText('Bütçe limiti yok')).toBeVisible()
+    expect(await indicators.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   })
 
   test('submits a manual transaction from transactions page', async ({ page }) => {

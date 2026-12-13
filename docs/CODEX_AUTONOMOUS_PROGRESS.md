@@ -138,3 +138,10 @@
 - Verification: web lint, production build with TypeScript, 45 Jest tests, and all 15 mocked Chromium dashboard scenarios passed. The new scenario checks signed values, label order, and summary overflow at 320 px.
 - Hosted follow-up: two auth smoke assertions expected the old English KPI label. They now verify the named monthly overview after login and registration. All 22 auth and dashboard scenarios passed locally.
 - Next: show when a dashboard ratio is unavailable because its denominator is missing or zero, while preserving valid zero percentages.
+
+## 2026-12-13 — Explain unavailable dashboard ratios (BG-005)
+
+- Baseline on the detected default branch at `c29a20d` with no open issues and the recent draft stack open. PR #28 passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/48903554870) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/48903554471).
+- Savings, budget usage, and recurring cost ratios now show a localized explanation when required data is unavailable. A ratio with valid inputs continues to show a percentage, including zero. This follows the distinction between configured budgets and recorded income in [Copilot Money](https://help.copilot.money/en/articles/5542019-income-vs-budget) and the distinction between missing and zero values in the [WHO data quality guidance](https://cdn.who.int/media/docs/default-source/data-quality-pages/2021_-dqa_module-2_desk-review-of-data-quality.pdf#page=34).
+- Web lint, the production build with TypeScript checks, 45 Jest tests, and 25 mocked Chromium auth and dashboard scenarios passed. Scenarios cover calculable zero, missing denominators, independent HTTP 503 responses, and the 320 px layout.
+- Next priority is to give dashboard budget and subscription sections their own recovery actions. A failed request can currently look like an empty budget section or hide the subscription section.
