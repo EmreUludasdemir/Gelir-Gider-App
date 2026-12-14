@@ -7,8 +7,10 @@ interface Dashboard2KPIsProps {
   recurringLoad: number | null
   hasBudgetData: boolean
   hasExpenses: boolean
-  upcomingCount: number
-  riskyCategoriesCount: number
+  budgetsLoading: boolean
+  subscriptionsLoading: boolean
+  upcomingCount: number | null
+  riskyCategoriesCount: number | null
 }
 
 interface KPICardProps {
@@ -54,6 +56,8 @@ export function Dashboard2KPIs(props: Dashboard2KPIsProps) {
   })
 
   const unavailable = isTurkish ? 'Hesaplanamadı' : 'Unavailable'
+  const loading = isTurkish ? 'Yükleniyor…' : 'Loading…'
+  const recurringRatioLoading = hasExpenses && props.subscriptionsLoading
   const savingsSubtitle = savingsRate === null
     ? (isTurkish ? 'Bu ay gelir kaydı yok' : 'No income this month')
     : (isTurkish ? 'Toplam gelirin payı' : 'Of total income')
@@ -86,30 +90,30 @@ export function Dashboard2KPIs(props: Dashboard2KPIsProps) {
 
         <KPICard
           title={isTurkish ? 'Bütçe kullanımı' : 'Budget usage'}
-          value={budgetUsage === null ? unavailable : percent.format(budgetUsage)}
-          subtitle={budgetUsage === null ? budgetSubtitle : undefined}
+          value={budgetUsage === null ? (props.budgetsLoading ? loading : unavailable) : percent.format(budgetUsage)}
+          subtitle={budgetUsage === null && !props.budgetsLoading ? budgetSubtitle : undefined}
           icon={PieChart}
           tone={budgetTone}
         />
         <KPICard
           title={isTurkish ? 'Düzenli gider payı' : 'Recurring costs'}
-          value={recurringLoad === null ? unavailable : percent.format(recurringLoad)}
-          subtitle={recurringLoad === null ? recurringSubtitle : (isTurkish ? 'Aylık giderlerin payı' : 'Of monthly expenses')}
+          value={recurringLoad === null ? (recurringRatioLoading ? loading : unavailable) : percent.format(recurringLoad)}
+          subtitle={recurringLoad !== null ? (isTurkish ? 'Aylık giderlerin payı' : 'Of monthly expenses') : (recurringRatioLoading ? undefined : recurringSubtitle)}
           icon={Repeat}
           tone={recurringLoad !== null && recurringLoad > 0.5 ? 'warning' : 'default'}
         />
         <KPICard
           title={isTurkish ? 'Yaklaşan ödemeler' : 'Upcoming payments'}
-          value={props.upcomingCount.toString()}
+          value={props.upcomingCount?.toString() ?? (props.subscriptionsLoading ? loading : '—')}
           icon={Calendar}
           tone="default"
         />
         <KPICard
           title={isTurkish ? 'Bütçe uyarıları' : 'Budget alerts'}
-          value={props.riskyCategoriesCount.toString()}
-          subtitle={isTurkish ? 'Kullanım %70 ve üzeri' : 'Usage of 70% or more'}
+          value={props.riskyCategoriesCount?.toString() ?? (props.budgetsLoading ? loading : '—')}
+          subtitle={props.riskyCategoriesCount === null ? undefined : (isTurkish ? 'Kullanım %70 ve üzeri' : 'Usage of 70% or more')}
           icon={AlertTriangle}
-          tone={props.riskyCategoriesCount > 0 ? 'warning' : 'success'}
+          tone={props.riskyCategoriesCount === null ? 'default' : props.riskyCategoriesCount > 0 ? 'warning' : 'success'}
         />
       </div>
     </section>

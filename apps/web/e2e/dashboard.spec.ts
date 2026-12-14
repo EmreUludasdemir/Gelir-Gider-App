@@ -50,20 +50,73 @@ test('retries a failed transaction request with the same active filters', async 
   await consoleMonitor.assertClean()
 })
 
-test('keeps the overview visible when ratio data requests fail', async ({ page }) => {
+test('loads and retries budget and subscription sections independently', async ({ page }) => {
   const consoleMonitor = trackUnexpectedConsoleErrors(page, { ignoredPatterns: ['status of 503'] })
   await seedAuthenticatedSession(page)
   await mockAppRoutes(page)
-  await page.route(/\/(budgets\/status|subscriptions\/summary)(?:\?|$)/, (route) =>
-    route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
-  )
-  await page.goto('/dashboard')
+  let releaseInitialBudget!: () => void
+  let releaseBudgetRetry!: () => void
+  const initialBudget = new Promise<void>((resolve) => { releaseInitialBudget = resolve })
+  const budgetRetry = new Promise<void>((resolve) => { releaseBudgetRetry = resolve })
+  let budgetRequests = 0
+  let subscriptionRequests = 0
+  await page.route('**/budgets/status', async (route) => {
+    budgetRequests += 1
+    if (budgetRequests === 1) {
+      await initialBudget
+      await route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+      return
+    }
+    await budgetRetry
+    await route.fallback()
+  })
+  await page.route('**/subscriptions/summary', async (route) => {
+    subscriptionRequests += 1
+    if (subscriptionRequests === 1) {
+      await route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+      return
+    }
+    await route.fallback()
+  })
 
-  await expect(page.getByRole('region', { name: 'Aylık özet' })).toBeVisible()
+  await page.goto('/dashboard')
+  const overview = page.getByRole('region', { name: 'Aylık özet' })
   const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
-  await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(2)
-  await expect(indicators.getByText('Bütçe verisi yüklenemedi')).toBeVisible()
-  await expect(indicators.getByText('Abonelik verisi yüklenemedi')).toBeVisible()
+  const budgets = page.getByRole('region', { name: 'Bütçe durumu' })
+  const subscriptions = page.getByRole('region', { name: 'Abonelikler' })
+  const retryBudget = budgets.getByRole('button', { name: 'Tekrar Dene' })
+  const retrySubscriptions = subscriptions.getByRole('button', { name: 'Tekrar Dene' })
+
+  try {
+    await expect(overview).toBeVisible()
+    await expect(budgets.getByRole('status')).toHaveText('Veriler yükleniyor…')
+    await expect(indicators.getByText('Yükleniyor…', { exact: true })).toHaveCount(2)
+    await expect(subscriptions.getByRole('alert')).toHaveText('Abonelik özeti yüklenemedi.')
+    releaseInitialBudget()
+
+    await expect(budgets.getByRole('alert')).toHaveText('Bütçe durumu yüklenemedi.')
+    await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(2)
+    await expect(indicators.getByText('—', { exact: true })).toHaveCount(2)
+    await retryBudget.press('Enter')
+    await expect(retryBudget).toBeDisabled()
+    await expect(budgets.getByRole('status')).toHaveText('Veriler yükleniyor…')
+    await expect(overview).toBeVisible()
+    await expect(retrySubscriptions).toBeEnabled()
+    expect(subscriptionRequests).toBe(1)
+  } finally {
+    releaseInitialBudget()
+    releaseBudgetRetry()
+  }
+
+  await expect(budgets.getByRole('link', { name: 'Yönet' })).toBeVisible()
+  await expect(budgets.getByRole('alert')).toHaveCount(0)
+  await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(1)
+  await retrySubscriptions.press('Enter')
+  await expect(subscriptions.getByText('Total Monthly')).toBeVisible()
+  await expect(subscriptions.getByRole('alert')).toHaveCount(0)
+  await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(0)
+  await expect(indicators.getByText('—', { exact: true })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/dashboard$/)
   await consoleMonitor.assertClean()
 })
 
@@ -93,8 +146,8 @@ test.describe('Dashboard', () => {
     }
 
     // Check Sections
-    await expect(page.getByRole('heading', { name: 'Budget Pressure' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Subscriptions' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bütçe durumu' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Abonelikler' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Smart Insights' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Quick Actions' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Recent Activity' })).toBeVisible()
@@ -158,6 +211,7 @@ test.describe('Dashboard', () => {
     await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(2)
     await expect(indicators.getByText('Bu ay gelir kaydı yok')).toBeVisible()
     await expect(indicators.getByText('Bütçe limiti yok')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Bütçe durumu' }).getByText('Henüz bütçe oluşturulmadı.')).toBeVisible()
     expect(await indicators.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   })
 

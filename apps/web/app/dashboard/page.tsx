@@ -18,6 +18,7 @@ import { useAuth } from '@/components/auth-provider'
 import { DashboardEmptyState } from '@/components/dashboard/DashboardEmptyState'
 import { Dashboard2Hero } from '@/components/dashboard/Dashboard2Hero'
 import { Dashboard2KPIs } from '@/components/dashboard/Dashboard2KPIs'
+import { DashboardDataSection } from '@/components/dashboard/DashboardDataSection'
 import { Dashboard2BudgetPressure } from '@/components/dashboard/Dashboard2BudgetPressure'
 import { Dashboard2SubscriptionSummary } from '@/components/dashboard/Dashboard2SubscriptionSummary'
 import { DeterministicInsights } from '@/components/dashboard/DeterministicInsights'
@@ -47,8 +48,13 @@ export default function DashboardPage() {
   
   const { data: summary, error: summaryError, isLoading: summaryLoading, mutate: mutateSummary } = useSummary()
   const { data: transactions, error: transactionsError, isLoading: transactionsLoading, mutate: mutateTransactions } = useTransactions()
-  const { data: budgets, isLoading: budgetsLoading } = useBudgetStatus()
-  const { data: subscriptionSummary, isLoading: subscriptionsLoading } = useSubscriptionSummary()
+  const {
+    data: budgets, error: budgetsError, isValidating: budgetsValidating, mutate: mutateBudgets,
+  } = useBudgetStatus()
+  const {
+    data: subscriptionSummary, error: subscriptionsError, isValidating: subscriptionsValidating,
+    mutate: mutateSubscriptions,
+  } = useSubscriptionSummary()
   const { data: duplicateGroups } = useDuplicateGroups()
 
   // Wait for auth to be ready
@@ -61,7 +67,7 @@ export default function DashboardPage() {
   }
 
   // Handle Loading
-  const isLoading = summaryLoading || transactionsLoading || budgetsLoading || subscriptionsLoading
+  const isLoading = summaryLoading || transactionsLoading
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -136,13 +142,13 @@ export default function DashboardPage() {
   const totalBudgetSpent = budgets?.reduce((sum, b) => sum + (b.spent || 0), 0) || 0
   const budgetUsage = totalBudgetLimit > 0 ? totalBudgetSpent / totalBudgetLimit : null
   const overbudgetCount = budgets?.filter(b => (b.spent || 0) > b.limitAmount).length || 0
-  const riskyCategoriesCount = budgets?.filter(b => ((b.spent || 0) / b.limitAmount) >= 0.7).length || 0
+  const riskyCategoriesCount = budgets?.filter(b => ((b.spent || 0) / b.limitAmount) >= 0.7).length ?? null
 
   const hasExpenses = expense > 0
   const recurringLoad = hasExpenses && subscriptionSummary
     ? subscriptionSummary.totalMonthly / expense
     : null
-  const upcomingCount = subscriptionSummary?.upcomingPayments?.length || 0
+  const upcomingCount = subscriptionSummary?.upcomingPayments.length ?? null
 
   return (
     <div className="space-y-6 pb-12 animate-fade-in">
@@ -158,14 +164,30 @@ export default function DashboardPage() {
         recurringLoad={recurringLoad}
         hasBudgetData={budgets !== undefined}
         hasExpenses={hasExpenses}
+        budgetsLoading={!budgets && !budgetsError}
+        subscriptionsLoading={!subscriptionSummary && !subscriptionsError}
         upcomingCount={upcomingCount}
         riskyCategoriesCount={riskyCategoriesCount}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="flex flex-col gap-6">
-          <Dashboard2BudgetPressure budgets={budgets || []} />
-          {subscriptionSummary && <Dashboard2SubscriptionSummary summary={subscriptionSummary} />}
+          <DashboardDataSection
+            kind="budget"
+            failed={!!budgetsError}
+            validating={budgetsValidating}
+            onRetry={() => { void mutateBudgets() }}
+          >
+            {budgets ? <Dashboard2BudgetPressure budgets={budgets} /> : null}
+          </DashboardDataSection>
+          <DashboardDataSection
+            kind="subscriptions"
+            failed={!!subscriptionsError}
+            validating={subscriptionsValidating}
+            onRetry={() => { void mutateSubscriptions() }}
+          >
+            {subscriptionSummary ? <Dashboard2SubscriptionSummary summary={subscriptionSummary} /> : null}
+          </DashboardDataSection>
         </div>
         <div>
           <DeterministicInsights 
