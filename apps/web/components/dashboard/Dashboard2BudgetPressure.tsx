@@ -1,15 +1,20 @@
 import { Budget } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
-import { AlertCircle, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react'
-import Link from 'next/link'
+import { AlertCircle, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { usePreferences } from '@/lib/PreferencesContext'
 
 interface Dashboard2BudgetPressureProps {
   budgets: Budget[]
 }
 
 export function Dashboard2BudgetPressure({ budgets }: Dashboard2BudgetPressureProps) {
+  const { language } = usePreferences()
   if (budgets.length === 0) {
-    return null
+    return (
+      <p className="text-sm text-muted-foreground">
+        {language === 'tr' ? 'Henüz bütçe oluşturulmadı.' : 'No budgets have been created yet.'}
+      </p>
+    )
   }
 
   const enrichedBudgets = budgets.map(b => ({
@@ -31,38 +36,30 @@ export function Dashboard2BudgetPressure({ budgets }: Dashboard2BudgetPressurePr
   }
 
   return (
-    <div className="flex flex-col gap-6 rounded-3xl border border-border/60 bg-card p-6 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-bold text-foreground">Budget Pressure</h3>
-          <p className="text-sm text-muted-foreground">{recommendation}</p>
-        </div>
-        <Link href="/dashboard/budgets" className="text-sm font-semibold text-primary hover:underline flex items-center gap-1">
-          Manage <ArrowRight className="h-4 w-4" />
-        </Link>
-      </div>
+    <div className="flex flex-col gap-6">
+      <p className="text-sm text-muted-foreground">{recommendation}</p>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="flex flex-col items-center justify-center rounded-2xl bg-success/10 p-4 border border-success/20">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-success/10 p-2 sm:p-4 border border-success/20">
           <CheckCircle2 className="h-6 w-6 text-success mb-2" />
           <span className="text-2xl font-bold text-success">{safeCount}</span>
-          <span className="text-xs font-semibold uppercase tracking-wider text-success/80">Safe</span>
+          <span className="text-xs font-semibold uppercase sm:tracking-wider text-success/80">Safe</span>
         </div>
-        <div className="flex flex-col items-center justify-center rounded-2xl bg-warning/10 p-4 border border-warning/20">
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-warning/10 p-2 sm:p-4 border border-warning/20">
           <AlertTriangle className="h-6 w-6 text-warning mb-2" />
           <span className="text-2xl font-bold text-warning">{watchCount}</span>
-          <span className="text-xs font-semibold uppercase tracking-wider text-warning/80">Watch</span>
+          <span className="text-xs font-semibold uppercase sm:tracking-wider text-warning/80">Watch</span>
         </div>
-        <div className="flex flex-col items-center justify-center rounded-2xl bg-destructive/10 p-4 border border-destructive/20">
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-destructive/10 p-2 sm:p-4 border border-destructive/20">
           <AlertCircle className="h-6 w-6 text-destructive mb-2" />
           <span className="text-2xl font-bold text-destructive">{overCount}</span>
-          <span className="text-xs font-semibold uppercase tracking-wider text-destructive/80">Over</span>
+          <span className="text-xs font-semibold uppercase sm:tracking-wider text-destructive/80">Over</span>
         </div>
       </div>
 
       {topRisks.length > 0 && (
         <div className="space-y-3 pt-2">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Top Risks</h4>
+          <h4 className="text-xs font-bold uppercase sm:tracking-wider text-muted-foreground">Top Risks</h4>
           {topRisks.map(b => (
             <div key={b.id} className="flex items-center justify-between rounded-xl border border-border/40 p-3">
               <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">

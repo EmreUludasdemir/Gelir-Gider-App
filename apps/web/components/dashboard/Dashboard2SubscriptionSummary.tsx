@@ -1,27 +1,14 @@
 import { SubscriptionSummary } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
-import { ArrowRight, Repeat, Search, TrendingDown, CalendarClock } from 'lucide-react'
-import Link from 'next/link'
+import { Repeat, Search, TrendingDown, CalendarClock } from 'lucide-react'
 
 interface Dashboard2SubscriptionSummaryProps {
   summary: SubscriptionSummary
 }
 
 export function Dashboard2SubscriptionSummary({ summary }: Dashboard2SubscriptionSummaryProps) {
-  if (!summary) return null
-
   return (
-    <div className="flex flex-col gap-6 rounded-3xl border border-border/60 bg-card p-6 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-bold text-foreground">Subscriptions</h3>
-          <p className="text-sm text-muted-foreground">Monthly Recurring Summary</p>
-        </div>
-        <Link href="/dashboard/subscriptions" className="text-sm font-semibold text-primary hover:underline flex items-center gap-1">
-          Review <ArrowRight className="h-4 w-4" />
-        </Link>
-      </div>
-
+    <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col rounded-2xl bg-primary/5 p-4 border border-primary/10">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 mb-1">
