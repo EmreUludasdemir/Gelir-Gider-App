@@ -1,6 +1,7 @@
 import { DashboardSummary, Transaction, Budget, DuplicateGroup } from '@/lib/api'
 import { AlertCircle, TrendingUp, TrendingDown, PieChart, Info, Wallet, Layers, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
+import { getBudgetUsage } from '@/lib/dashboard-budgets'
 
 interface Insight {
   id: string
@@ -60,8 +61,8 @@ export function DeterministicInsights({ summary, transactions, budgets, duplicat
   // 3. This category is close to its budget & No budget exists
   let closeCount = 0
   budgets.forEach(b => {
-    const usage = (b.spent || 0) / b.limitAmount
-    if (usage >= 0.85 && usage <= 1.0) {
+    const usage = getBudgetUsage(b)
+    if (usage !== null && usage >= 0.85 && usage <= 1.0) {
       closeCount++
       if (closeCount <= 2) {
         insights.push({

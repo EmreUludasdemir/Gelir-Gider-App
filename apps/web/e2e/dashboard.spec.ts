@@ -183,6 +183,35 @@ test.describe('Dashboard', () => {
     await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(0)
   })
 
+  test('classifies zero-limit budgets by spending without displaying a percentage', async ({ page }) => {
+    const [rent, market] = defaultBudgetStatus
+    await page.setViewportSize({ width: 320, height: 720 })
+    await mockAppRoutes(page, {
+      budgets: [
+        { ...rent, id: 'zero-idle', categoryId: 'coffee', categoryLabel: 'Kahve', limitAmount: 0, spent: 0, remaining: 0, percentage: 0, status: 'ok' },
+        { ...rent, limitAmount: 0, remaining: 0, percentage: 100, status: 'over' },
+        { ...market, spent: 4500, remaining: 500, percentage: 90, status: 'warning' },
+      ],
+    })
+    await page.goto('/dashboard')
+
+    const pressure = page.getByRole('region', { name: 'Bütçe durumu' })
+    for (const status of ['Güvenli', 'Takipte', 'Limit aşıldı']) {
+      await expect(pressure.getByText(status, { exact: true }).locator('..')).toContainText('1')
+    }
+    const overLimit = pressure.getByText('Kira', { exact: true }).locator('../../..')
+    await expect(overLimit).toContainText('Sıfır limit aşıldı')
+    await expect(overLimit).toContainText('₺25.000,00 / ₺0,00')
+    await expect(pressure.getByText('%90', { exact: true })).toBeVisible()
+    await expect(pressure).not.toContainText(/Infinity|NaN/)
+    await expect(pressure.getByText('Kahve', { exact: true })).toHaveCount(0)
+
+    const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
+    const alerts = indicators.getByText('Bütçe uyarıları', { exact: true }).locator('../..')
+    await expect(alerts.getByText('2', { exact: true })).toBeVisible()
+    expect(await pressure.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  })
+
   test('explains when recurring costs have no expenses to compare with', async ({ page }) => {
     await mockAppRoutes(page, { transactions: [defaultTransactions[0]] })
     await page.goto('/dashboard')

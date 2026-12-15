@@ -111,7 +111,7 @@ export function Dashboard2KPIs(props: Dashboard2KPIsProps) {
         <KPICard
           title={isTurkish ? 'Bütçe uyarıları' : 'Budget alerts'}
           value={props.riskyCategoriesCount?.toString() ?? (props.budgetsLoading ? loading : '—')}
-          subtitle={props.riskyCategoriesCount === null ? undefined : (isTurkish ? 'Kullanım %70 ve üzeri' : 'Usage of 70% or more')}
+          subtitle={props.riskyCategoriesCount === null ? undefined : (isTurkish ? '%70 ve üzeri kullanım veya limit aşımı' : 'At least 70% used or over limit')}
           icon={AlertTriangle}
           tone={props.riskyCategoriesCount === null ? 'default' : props.riskyCategoriesCount > 0 ? 'warning' : 'success'}
         />
