@@ -13,6 +13,7 @@ import {
   useDuplicateGroups
 } from '@/lib/hooks'
 import { getApiErrorMessage } from '@/lib/api'
+import { getBudgetPressure } from '@/lib/dashboard-budgets'
 import { Spinner } from '@/components/ui/Spinner'
 import { useAuth } from '@/components/auth-provider'
 import { DashboardEmptyState } from '@/components/dashboard/DashboardEmptyState'
@@ -141,8 +142,9 @@ export default function DashboardPage() {
   const totalBudgetLimit = budgets?.reduce((sum, b) => sum + b.limitAmount, 0) || 0
   const totalBudgetSpent = budgets?.reduce((sum, b) => sum + (b.spent || 0), 0) || 0
   const budgetUsage = totalBudgetLimit > 0 ? totalBudgetSpent / totalBudgetLimit : null
-  const overbudgetCount = budgets?.filter(b => (b.spent || 0) > b.limitAmount).length || 0
-  const riskyCategoriesCount = budgets?.filter(b => ((b.spent || 0) / b.limitAmount) >= 0.7).length ?? null
+  const budgetStatuses = budgets?.map(budget => getBudgetPressure(budget).status)
+  const overbudgetCount = budgetStatuses?.filter(status => status === 'over').length ?? 0
+  const riskyCategoriesCount = budgetStatuses?.filter(status => status !== 'safe').length ?? null
 
   const hasExpenses = expense > 0
   const recurringLoad = hasExpenses && subscriptionSummary

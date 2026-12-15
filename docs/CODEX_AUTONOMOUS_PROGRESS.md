@@ -153,3 +153,11 @@
 - Research: reviewed [Copilot Money's data refresh controls](https://help.copilot.money/en/articles/9899887-improving-connections-performance), [Carbon's inline loading guidance](https://www.carbondesignsystem.com/building-blocks/core/components/inline-loading/guidelines), and [SWR error handling](https://swr.vercel.app/docs/error-handling).
 - Verification: web lint, the production build with TypeScript, 45 Jest tests, and 25 mocked Chromium auth and dashboard scenarios passed. The recovery test delays one response, simulates two 503s, and checks keyboard retries without reloading the dashboard.
 - Next: align budget pressure and warning indicators with the API's treatment of zero-limit categories so a category with a zero limit never displays an infinite usage percentage.
+
+## 2026-12-15 — Treat zero-limit budget categories explicitly (BG-005)
+
+- Baseline: the detected default branch points locally to `c29a20d`. No open issues were returned. PR #30 is an open draft and passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/49182975026) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/49182975010).
+- The dashboard counts a zero-limit category as safe when spending is zero and as over the limit when spending is positive. Its risk row shows the recorded amount and a zero-limit warning. The KPI and budget pressure card use the same classification. Near-limit insights use percentages only where the limit is positive.
+- Research: [Copilot Money's category FAQ](https://help.copilot.money/en/articles/10216528-categories-faq) describes hiding usage bars for zero budgets. The API's existing comparison of spending to the configured limit determines whether there is an overage.
+- Verification: web lint, production build with TypeScript, 45 Jest tests, and 26 mocked Chromium auth and dashboard scenarios passed. The new scenario tests a mix of budgets at 320 px, including both zero-limit cases, alert counts, and a positive-limit percentage.
+- Next: apply the same monetary explanation to zero-limit rows and alerts on the dedicated Budgets page, which still renders the API's capped percentage.
