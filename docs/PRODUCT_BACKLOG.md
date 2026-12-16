@@ -101,7 +101,7 @@ Each item includes:
 - The monthly overview groups the signed net balance with income and spending. Five supporting indicators follow in a separate responsive section.
 - Savings, budget usage, and recurring cost ratios explain unavailable inputs and retain valid zero percentages.
 - Budget and subscription sections can load and recover independently while the cash-flow summary remains available.
-- The dashboard treats zero-limit budget categories with spending as over their limit and shows the monetary amount.
+- The dashboard treats zero-limit budget categories with spending as over their limit and shows the monetary amount. The dedicated Budgets page applies the same rule to category cards, filters, and alerts.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`

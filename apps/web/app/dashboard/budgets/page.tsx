@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { 
   Activity,
   AlertCircle,
@@ -22,9 +22,9 @@ import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { CATEGORIES } from '@/lib/categories'
 import { useBudgetStatus } from '@/lib/hooks'
-import { createBudget, deleteBudget, Budget } from '@/lib/api'
+import { createBudget, deleteBudget, type Budget } from '@/lib/api'
 import { usePreferences } from '@/lib/PreferencesContext'
-import { useTranslation } from '@/lib/translations'
+import { getBudgetPressure, getBudgetUsage } from '@/lib/dashboard-budgets'
 
 type BudgetStatus = 'safe' | 'watch' | 'over'
 
@@ -35,6 +35,11 @@ function getBudgetStatus(percentage: number, apiStatus?: 'ok' | 'warning' | 'ove
   if (percentage > 100) return 'over'
   if (percentage >= 70) return 'watch'
   return 'safe'
+}
+
+function getCategoryBudgetStatus(budget: Budget): BudgetStatus {
+  if (budget.limitAmount <= 0) return getBudgetPressure(budget).status
+  return getBudgetStatus(budget.percentage ?? 0, budget.status)
 }
 
 function getBudgetVisuals(status: BudgetStatus) {
@@ -69,7 +74,8 @@ function getBudgetVisuals(status: BudgetStatus) {
 export default function BudgetsPage() {
   const { showToast } = useToast()
   const { language, formatCurrency } = usePreferences()
-  const { t } = useTranslation(language)
+  const isTurkish = language === 'tr'
+  const shownAlerts = useRef(new Set<string>())
   const { data: budgetsWithSpending = [], isLoading, mutate } = useBudgetStatus()
   const [showForm, setShowForm] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -91,7 +97,7 @@ export default function BudgetsPage() {
     budgetsWithSpending.forEach(b => {
       alloc += b.limitAmount
       spent += b.spent || 0
-      const status = getBudgetStatus(b.percentage || 0, b.status)
+      const status = getCategoryBudgetStatus(b)
       if (status === 'safe') safe++
       else if (status === 'watch') watch++
       else over++
@@ -100,28 +106,47 @@ export default function BudgetsPage() {
     return { totalAllocated: alloc, totalSpent: spent, safeCount: safe, watchCount: watch, overCount: over }
   }, [budgetsWithSpending])
 
-  const overallUsage = totalAllocated > 0 ? (totalSpent / totalAllocated) * 100 : 0
+  const overallUsage = getBudgetUsage({ limitAmount: totalAllocated, spent: totalSpent })
   const totalRemaining = totalAllocated - totalSpent
-  const overallStatus = getBudgetStatus(overallUsage)
+  const overallStatus = overallUsage === null
+    ? (totalSpent > 0 ? 'over' : 'safe')
+    : getBudgetStatus(overallUsage * 100)
 
   const filteredBudgets = useMemo(() => {
     if (filter === 'all') return budgetsWithSpending
-    return budgetsWithSpending.filter(b => getBudgetStatus(b.percentage || 0, b.status) === filter)
+    return budgetsWithSpending.filter(b => getCategoryBudgetStatus(b) === filter)
   }, [budgetsWithSpending, filter])
 
-  // Show alerts when budgets exceed thresholds
   useEffect(() => {
-    budgetsWithSpending.forEach(budget => {
-      const percentage = budget.percentage || 0
-      const spent = budget.spent || 0
-      if ((budget.status === 'over' || percentage >= 100) && spent > 0) {
+    const activeAlerts = new Set<string>()
+    for (const budget of budgetsWithSpending) {
+      const spent = budget.spent ?? 0
+      const percentage = budget.percentage ?? 0
+      const zeroLimit = budget.limitAmount <= 0
+      const over = zeroLimit ? spent > 0 : (budget.status === 'over' || percentage >= 100) && spent > 0
+      const nearLimit = !zeroLimit && (budget.status === 'warning' || percentage >= 80) && percentage < 100
+      if (!over && !nearLimit) continue
+
+      const level = zeroLimit ? `zero-${spent}` : over ? 'over' : `watch-${Math.floor(percentage / 10)}`
+      const key = `${budget.id}:${level}`
+      activeAlerts.add(key)
+      if (shownAlerts.current.has(key)) continue
+
+      if (zeroLimit) {
+        showToast(
+          isTurkish
+            ? `${budget.categoryLabel} bütçesinde sıfır limit ${formatCurrency(spent)} tutarında aşıldı.`
+            : `${budget.categoryLabel} exceeded its zero budget limit by ${formatCurrency(spent)}.`,
+          'error',
+        )
+      } else if (over) {
         showToast(`🚨 ${budget.categoryLabel} butcesi asildi!`, 'error')
-      } else if ((budget.status === 'warning' || percentage >= 80) && percentage < 100) {
+      } else {
         showToast(`⚠️  ${budget.categoryLabel} butcesi %${Math.round(percentage)} doldu`, 'warning')
       }
-    })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [budgetsWithSpending.length, budgetsWithSpending.map(b => Math.floor((b.percentage || 0) / 10)).join(',')])
+    }
+    shownAlerts.current = activeAlerts
+  }, [budgetsWithSpending, formatCurrency, isTurkish, showToast])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -248,9 +273,9 @@ export default function BudgetsPage() {
             </div>
           </div>
 
-          <div className="mt-6 rounded-[20px] border border-border/60 bg-muted/30 p-4 flex items-center justify-between gap-4">
+          <div className="mt-6 rounded-[20px] border border-border/60 bg-muted/30 p-4 flex flex-wrap items-center justify-between gap-4">
              <div>
-               <p className="text-sm font-medium text-foreground">Kalan Butce (Tahmini)</p>
+               <p className="text-sm font-medium text-foreground">{totalRemaining < 0 ? (isTurkish ? 'Toplam limit aşımı' : 'Total over budget') : 'Kalan Butce (Tahmini)'}</p>
                <p className={`text-lg font-bold truncate mt-1 ${totalRemaining < 0 ? 'text-destructive' : 'text-foreground'}`}>
                  {formatCurrency(totalRemaining)}
                </p>
@@ -258,7 +283,7 @@ export default function BudgetsPage() {
              <div className="text-right flex-shrink-0">
                <p className="text-sm font-medium text-foreground">Kullanim</p>
                <p className={`text-lg font-bold mt-1 ${overallVisuals.tone.split(' ')[2]}`}>
-                 %{overallUsage.toFixed(1)}
+                 {overallUsage === null ? (isTurkish ? 'Toplam limit sıfır' : 'Total limit is zero') : `%${(overallUsage * 100).toFixed(1)}`}
                </p>
              </div>
           </div>
@@ -382,19 +407,22 @@ export default function BudgetsPage() {
         ) : (
           <div className="grid gap-4 xl:grid-cols-3 md:grid-cols-2">
             {filteredBudgets.map((budget, index) => {
-              const status = getBudgetStatus(budget.percentage || 0, budget.status)
+              const status = getCategoryBudgetStatus(budget)
+              const spent = budget.spent ?? 0
+              const hasPositiveLimit = budget.limitAmount > 0
+              const percentage = budget.percentage ?? 0
               const visuals = getBudgetVisuals(status)
               
               return (
-                <div
-                  key={budget.id}
+                <article
+                  key={budget.id} aria-labelledby={`budget-category-${budget.id}`}
                   className="rounded-[24px] border border-border/70 bg-gradient-to-b from-background/90 to-background/60 p-5 transition-all hover:shadow-[0_12px_28px_rgba(15,76,92,0.1)] animate-list-item"
                   style={{ animationDelay: `${index * 60}ms` }}
                 >
                   {/* Header */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-base font-semibold text-foreground truncate">{budget.categoryLabel}</p>
+                      <h3 id={`budget-category-${budget.id}`} className="text-base font-semibold text-foreground truncate">{budget.categoryLabel}</h3>
                       <p className="mt-1 text-sm text-muted-foreground capitalize">{budget.period === 'weekly' ? 'Haftalik' : 'Aylik'}</p>
                     </div>
                     <span className={`flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${visuals.tone}`}>
@@ -406,15 +434,24 @@ export default function BudgetsPage() {
                   {/* Progress Section */}
                   <div className="mt-5 space-y-2">
                     <div className="flex justify-between text-sm font-medium">
-                      <span className="text-foreground truncate">{formatCurrency(budget.spent || 0)} harcandi</span>
-                      <span className="text-muted-foreground flex-shrink-0">%{Math.round(budget.percentage || 0)}</span>
+                      <span className="text-foreground truncate">{formatCurrency(spent)} harcandi</span>
+                      {hasPositiveLimit && (
+                        <span className="text-muted-foreground flex-shrink-0">%{Math.round(percentage)}</span>
+                      )}
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted/50">
+                    {hasPositiveLimit && (
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${visuals.bar}`}
-                        style={{ width: `${Math.min(budget.percentage || 0, 100)}%` }}
-                      />
-                    </div>
+                        role="progressbar"
+                        aria-labelledby={`budget-category-${budget.id}`}
+                        aria-valuenow={Math.min(percentage, 100)}
+                        className="h-2.5 w-full overflow-hidden rounded-full bg-muted/50"
+                      >
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${visuals.bar}`}
+                          style={{ width: `${Math.min(percentage, 100)}%` }}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Details Grid */}
@@ -429,12 +466,12 @@ export default function BudgetsPage() {
                         : 'border-border/60 bg-card/60'
                     }`}>
                       <p className={`text-xs ${status === 'over' ? 'text-destructive/80' : 'text-muted-foreground'}`}>
-                        {status === 'over' ? 'Limit Asimi' : 'Kalan'}
+                        {status === 'over' ? (isTurkish ? 'Limit aşımı' : 'Over budget') : 'Kalan'}
                       </p>
                       <p className={`mt-1 text-sm font-semibold truncate ${
                         status === 'over' ? 'text-destructive' : 'text-foreground'
                       }`}>
-                        {formatCurrency(Math.abs(budget.remaining || 0))}
+                        {formatCurrency(status === 'over' ? Math.max(0, spent - budget.limitAmount) : budget.remaining ?? 0)}
                       </p>
                     </div>
                   </div>
@@ -445,7 +482,11 @@ export default function BudgetsPage() {
                       status === 'over' ? 'text-destructive' :
                       status === 'watch' ? 'text-warning' : 'text-success'
                     }`}>
-                      {status === 'over' ? 'Lutfen harcamalara dikkat edin.' : 
+                      {!hasPositiveLimit
+                        ? status === 'over'
+                          ? (isTurkish ? 'Sıfır limit aşıldı.' : 'Zero limit exceeded.')
+                          : (isTurkish ? 'Sıfır limit, harcama yok.' : 'Zero limit, no spending.')
+                        : status === 'over' ? 'Lutfen harcamalara dikkat edin.' :
                        status === 'watch' ? 'Limite oldukca yaklasildi.' : 
                        'Hedeflerinize uygun ilerliyorsunuz.'}
                     </p>
@@ -460,7 +501,7 @@ export default function BudgetsPage() {
                       {deletingId === budget.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                     </Button>
                   </div>
-                </div>
+                </article>
               )
             })}
           </div>

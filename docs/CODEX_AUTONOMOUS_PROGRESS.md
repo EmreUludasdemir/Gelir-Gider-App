@@ -161,3 +161,11 @@
 - Research: [Copilot Money's category FAQ](https://help.copilot.money/en/articles/10216528-categories-faq) describes hiding usage bars for zero budgets. The API's existing comparison of spending to the configured limit determines whether there is an overage.
 - Verification: web lint, production build with TypeScript, 45 Jest tests, and 26 mocked Chromium auth and dashboard scenarios passed. The new scenario tests a mix of budgets at 320 px, including both zero-limit cases, alert counts, and a positive-limit percentage.
 - Next: apply the same monetary explanation to zero-limit rows and alerts on the dedicated Budgets page, which still renders the API's capped percentage.
+
+## 2026-12-16 — Explain zero limits on the Budgets page (BG-005)
+
+- PR #31 remains an open draft and passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/49425357933) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/49425358025). The repository metadata confirms the default branch and the issue search returned no open issues.
+- The Budgets page uses spending to classify zero-limit categories. It shows the overage in currency on the card and in the alert, classifies zero spending as safe, and explains why aggregate usage is unavailable when the total limit is zero. [Copilot Money's category FAQ](https://help.copilot.money/en/articles/10216528-categories-faq) describes omitting usage bars for zero limits.
+- The API caps its usage percentage at 100. The page computes overage directly from spending and the limit because the API's remaining amount is floored at zero.
+- Verification: web lint, production build with TypeScript, 45 Jest tests, and 28 Chromium scenarios passed. Two new scenarios cover zero-limit cards, status filters, currency alerts, and the aggregate when every limit is zero.
+- The next priority is to give the Budgets page a recoverable error state. A failed budget request can currently look like an empty account.
