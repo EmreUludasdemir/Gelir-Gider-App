@@ -24,9 +24,11 @@ import { CATEGORIES } from '@/lib/categories'
 import { useBudgetStatus } from '@/lib/hooks'
 import { createBudget, deleteBudget, type Budget } from '@/lib/api'
 import { usePreferences } from '@/lib/PreferencesContext'
+import { useTranslation } from '@/lib/translations'
 import { getBudgetPressure, getBudgetUsage } from '@/lib/dashboard-budgets'
 
 type BudgetStatus = 'safe' | 'watch' | 'over'
+const EMPTY_BUDGETS: Budget[] = []
 
 function getBudgetStatus(percentage: number, apiStatus?: 'ok' | 'warning' | 'over'): BudgetStatus {
   if (apiStatus === 'over') return 'over'
@@ -75,8 +77,10 @@ export default function BudgetsPage() {
   const { showToast } = useToast()
   const { language, formatCurrency } = usePreferences()
   const isTurkish = language === 'tr'
+  const { t } = useTranslation(language)
   const shownAlerts = useRef(new Set<string>())
-  const { data: budgetsWithSpending = [], isLoading, mutate } = useBudgetStatus()
+  const { data, error, isValidating, mutate } = useBudgetStatus()
+  const budgetsWithSpending = data ?? EMPTY_BUDGETS
   const [showForm, setShowForm] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -194,16 +198,48 @@ export default function BudgetsPage() {
 
   const overallVisuals = getBudgetVisuals(overallStatus)
 
-  if (isLoading) {
+  const retryPanel = error ? (
+    <section aria-labelledby="budget-load-error" className="space-y-3 rounded-[24px] border border-destructive/20 bg-destructive/5 p-5">
+      <h2 id="budget-load-error" className="font-semibold text-destructive">
+        <span role="alert">{isTurkish ? 'Bütçeler yüklenemedi.' : 'Budgets could not be loaded.'}</span>
+      </h2>
+      {data && (
+        <p className="text-sm text-muted-foreground">
+          {isTurkish ? 'Son alınan bütçe verileri gösteriliyor.' : 'Showing the last loaded budget data.'}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-disabled={isValidating}
+          className="aria-disabled:cursor-wait aria-disabled:opacity-60"
+          onClick={() => { if (!isValidating) void mutate() }}
+        >
+          {t('retry')}
+        </Button>
+        <span role="status" className="text-sm text-muted-foreground">
+          {isValidating && (isTurkish ? 'Bütçeler yeniden yükleniyor…' : 'Retrying budgets…')}
+        </span>
+      </div>
+    </section>
+  ) : null
+
+  if (!data) {
+    if (retryPanel) return retryPanel
+
     return (
-      <div className="flex items-center justify-center min-h-[400px] animate-page-enter">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      <div role="status" className="flex min-h-[400px] items-center justify-center gap-3 text-sm text-muted-foreground">
+        <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-primary" />
+        {isTurkish ? 'Bütçeler yükleniyor…' : 'Loading budgets…'}
       </div>
     )
   }
 
   return (
     <div className="space-y-6 animate-page-enter">
+      {retryPanel}
       {/* ═══════════════ HERO BANNER ═══════════════ */}
       <section className="relative overflow-hidden rounded-[32px] border border-border/70 bg-gradient-to-br from-primary/[0.08] via-card to-destructive/[0.05] p-6 shadow-[0_20px_44px_rgba(15,76,92,0.12)]">
         <div className="pointer-events-none absolute -right-14 top-0 h-40 w-40 rounded-full bg-primary/10 blur-3xl" />

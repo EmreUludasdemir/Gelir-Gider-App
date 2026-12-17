@@ -169,3 +169,11 @@
 - The API caps its usage percentage at 100. The page computes overage directly from spending and the limit because the API's remaining amount is floored at zero.
 - Verification: web lint, production build with TypeScript, 45 Jest tests, and 28 Chromium scenarios passed. Two new scenarios cover zero-limit cards, status filters, currency alerts, and the aggregate when every limit is zero.
 - The next priority is to give the Budgets page a recoverable error state. A failed budget request can currently look like an empty account.
+
+## 2026-12-17 — Recover from budget request failures (BG-005)
+
+- PR #32 remains open as a draft and passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/49679280948) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/49679281185). GitHub metadata confirms the default branch and the issue search returned no open issues.
+- The Budgets page offers keyboard-accessible retry with pending feedback. An initial failure hides unverified totals, and an empty state requires a successful response. A failed refresh labels cached budget data and preserves the selected filter.
+- [SWR's error handling guide](https://swr.vercel.app/docs/error-handling) describes rendering existing data alongside refresh errors. [Copilot Money](https://help.copilot.money/en/articles/9899887-improving-connections-performance) offers an in-app refresh action.
+- Verification passed for web lint, production build with TypeScript, 45 Jest tests, and 30 Chromium scenarios. The new tests cover first-load HTTP 503 followed by an empty response, and failed refresh with cached and filtered results.
+- Next priority is to check that weekly budget cards use weekly spending. The budget status endpoint currently queries one monthly date range for all budget periods.

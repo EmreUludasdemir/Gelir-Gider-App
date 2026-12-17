@@ -56,3 +56,68 @@ test('explains why total usage is unavailable when the total limit is zero', asy
   await expect(page.getByText('Toplam limit aşımı', { exact: true }).locator('..')).toContainText('25.000,00')
   await expect(page.getByRole('progressbar')).toHaveCount(0)
 })
+
+test('retries a first-load failure and shows a confirmed empty budget list', async ({ page }) => {
+  await mockAppRoutes(page, { budgets: [] })
+  let requests = 0
+  let releaseRetry!: () => void
+  const retryGate = new Promise<void>((resolve) => { releaseRetry = resolve })
+  await page.route('**/budgets/status', async (route) => {
+    requests += 1
+    if (requests === 1) {
+      await route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+      return
+    }
+    await retryGate
+    await route.fallback()
+  })
+
+  await page.goto('/dashboard/budgets')
+  const error = page.getByRole('region', { name: 'Bütçeler yüklenemedi.' })
+  const empty = page.getByText('Henuz butce bulunmuyor')
+  try {
+    await expect(error.getByRole('alert')).toBeVisible()
+    await expect(empty).toHaveCount(0)
+    await expect(page.getByText('Toplam Butce', { exact: true })).toHaveCount(0)
+    const retry = error.getByRole('button', { name: 'Tekrar Dene' })
+    await retry.press('Enter')
+    await expect(retry).toBeDisabled()
+    await expect(error.getByRole('status')).toHaveText('Bütçeler yeniden yükleniyor…')
+  } finally {
+    releaseRetry()
+  }
+
+  await expect(error).toHaveCount(0)
+  await expect(empty).toBeVisible()
+  await expect(page).toHaveURL(/\/dashboard\/budgets$/)
+})
+
+test('keeps cached budget cards and filters when a refresh fails', async ({ page }) => {
+  await page.clock.install()
+  await mockAppRoutes(page)
+  let requests = 0
+  await page.route('**/budgets/status', async (route) => {
+    requests += 1
+    if (requests === 2) {
+      await route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+      return
+    }
+    await route.fallback()
+  })
+
+  await page.goto('/dashboard/budgets')
+  const rentCard = page.getByRole('article', { name: 'Kira' })
+  const marketCard = page.getByRole('article', { name: 'Market' })
+  await expect(rentCard).toBeVisible()
+  await page.getByRole('button', { name: 'Dikkat', exact: true }).click()
+  await expect(marketCard).toHaveCount(0)
+
+  await page.clock.fastForward(61_000)
+  const error = page.getByRole('region', { name: 'Bütçeler yüklenemedi.' })
+  await expect(error.getByText('Son alınan bütçe verileri gösteriliyor.')).toBeVisible()
+  await expect(rentCard).toBeVisible()
+  await error.getByRole('button', { name: 'Tekrar Dene' }).press('Enter')
+  await expect(error).toHaveCount(0)
+  await expect(rentCard).toBeVisible()
+  await expect(marketCard).toHaveCount(0)
+})
