@@ -459,7 +459,7 @@ export default function BudgetsPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h3 id={`budget-category-${budget.id}`} className="text-base font-semibold text-foreground truncate">{budget.categoryLabel}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground capitalize">{budget.period === 'weekly' ? 'Haftalik' : 'Aylik'}</p>
+                      <p className="mt-1 text-sm text-muted-foreground capitalize">{budget.period === 'weekly' ? 'Haftalık' : budget.period === 'yearly' ? 'Yıllık' : 'Aylık'}</p>
                     </div>
                     <span className={`flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${visuals.tone}`}>
                       {visuals.icon}

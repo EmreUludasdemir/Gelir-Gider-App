@@ -457,28 +457,69 @@ describe('BudgetsService', () => {
       expect(prisma.transaction.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
+            userId,
             type: 'expense',
           }),
         }),
       );
     });
 
-    it('should filter transactions by current month', async () => {
-      prisma.budget.findMany.mockResolvedValue([mockBudget]);
-      prisma.transaction.findMany.mockResolvedValue([]);
+    it('uses current calendar periods across a week that spans two years', async () => {
+      jest.useFakeTimers({ now: new Date(2027, 0, 1, 12) });
+      try {
+        prisma.budget.findMany.mockResolvedValue([
+          { ...mockBudget, id: 'weekly', categoryId: 'food', period: 'weekly', limitAmount: 500 },
+          { ...mockBudget, id: 'monthly', categoryId: 'transport', period: 'monthly', limitAmount: 1000 },
+          { ...mockBudget, id: 'yearly', categoryId: 'rent', period: 'yearly', limitAmount: 2000 },
+        ]);
+        const transactions = [
+          { categoryId: 'food', amount: -1000, date: new Date(2026, 11, 27, 23, 59) },
+          { categoryId: 'food', amount: -250, date: new Date(2026, 11, 28) },
+          { categoryId: 'food', amount: -250, date: new Date(2027, 0, 3, 23, 59) },
+          { categoryId: 'food', amount: -1000, date: new Date(2027, 0, 4) },
+          { categoryId: 'transport', amount: -1000, date: new Date(2026, 11, 31, 23, 59) },
+          { categoryId: 'transport', amount: -600, date: new Date(2027, 0, 31, 23, 59) },
+          { categoryId: 'transport', amount: -1000, date: new Date(2027, 1, 1) },
+          { categoryId: 'rent', amount: -4000, date: new Date(2026, 11, 31, 23, 59) },
+          { categoryId: 'rent', amount: -2500, date: new Date(2027, 11, 31, 23, 59) },
+          { categoryId: 'rent', amount: -4000, date: new Date(2028, 0, 1) },
+        ];
+        prisma.transaction.findMany.mockImplementation(async ({ where }) => transactions.filter(
+          ({ categoryId, date }) => where.categoryId.in.includes(categoryId)
+            && date >= where.date.gte
+            && date < where.date.lt,
+        ));
 
-      await service.getBudgetStatus(userId);
+        const result = await service.getBudgetStatus(userId);
 
-      expect(prisma.transaction.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            date: expect.objectContaining({
-              gte: expect.any(Date),
-              lte: expect.any(Date),
-            }),
-          }),
-        }),
-      );
+        expect(result).toEqual([
+          expect.objectContaining({ id: 'weekly', spent: 500, remaining: 0, percentage: 100, status: 'warning' }),
+          expect.objectContaining({ id: 'monthly', spent: 600, remaining: 400, percentage: 60, status: 'ok' }),
+          expect.objectContaining({ id: 'yearly', spent: 2500, remaining: 0, percentage: 100, status: 'over' }),
+        ]);
+        expect(prisma.transaction.findMany).toHaveBeenCalledTimes(3);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('uses a fresh cache key when the budget week rolls over', async () => {
+      jest.useFakeTimers({ now: new Date(2027, 0, 3, 23, 59) });
+      try {
+        prisma.budget.findMany.mockResolvedValue([]);
+        await service.getBudgetStatus(userId);
+        jest.setSystemTime(new Date(2027, 0, 4));
+        await service.getBudgetStatus(userId);
+
+        const statusKeys = cache.getOrSet.mock.calls
+          .map(([key]) => key)
+          .filter((key) => key.includes(':status:'));
+        expect(statusKeys).toHaveLength(2);
+        expect(new Set(statusKeys).size).toBe(2);
+        expect(prisma.transaction.findMany).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('should use cache for budget status', async () => {

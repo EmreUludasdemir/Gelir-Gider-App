@@ -109,39 +109,61 @@ export class BudgetsService {
   }
 
   async getBudgetStatus(userId: string) {
-    const cacheKey = this.cache.buildKey(CachePrefix.BUDGET, userId, 'status');
-    
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const monday = now.getDate() - ((now.getDay() + 6) % 7);
+    const weekStart = new Date(year, month, monday);
+    const monthStart = new Date(year, month, 1);
+    const periods = {
+      weekly: { gte: weekStart, lt: new Date(year, month, monday + 7) },
+      monthly: { gte: monthStart, lt: new Date(year, month + 1, 1) },
+      yearly: { gte: new Date(year, 0, 1), lt: new Date(year + 1, 0, 1) },
+    };
+    const cacheKey = this.cache.buildKey(
+      CachePrefix.BUDGET, userId, 'status', weekStart.toISOString(), monthStart.toISOString(),
+    );
+
     return this.cache.getOrSet(
       cacheKey,
       async () => {
         const budgets = await this.findAll(userId);
-        
-        // Get current period dates
-        const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        const budgetsByPeriod: Record<keyof typeof periods, typeof budgets> = {
+          weekly: [],
+          monthly: [],
+          yearly: [],
+        };
+        for (const budget of budgets) {
+          const period = budget.period === 'weekly' || budget.period === 'yearly' ? budget.period : 'monthly';
+          budgetsByPeriod[period].push(budget);
+        }
 
-        // Get spending per category for this month
-        const transactions = await this.prisma.transaction.findMany({
-          where: {
-            userId,
-            type: 'expense',
-            date: {
-              gte: startOfMonth,
-              lte: endOfMonth,
+        const spentByBudget = new Map<string, number>();
+        await Promise.all((['weekly', 'monthly', 'yearly'] as const).map(async (period) => {
+          const periodBudgets = budgetsByPeriod[period];
+          if (periodBudgets.length === 0) return;
+
+          const transactions = await this.prisma.transaction.findMany({
+            where: {
+              userId,
+              type: 'expense',
+              categoryId: { in: periodBudgets.map((budget) => budget.categoryId) },
+              date: periods[period],
             },
-          },
-        });
+            select: { categoryId: true, amount: true },
+          });
 
-        // Calculate spending per category
-        const spendingByCategory: Record<string, number> = {};
-        transactions.forEach((t) => {
-          spendingByCategory[t.categoryId] = (spendingByCategory[t.categoryId] || 0) + Math.abs(t.amount);
-        });
+          const spentByCategory = new Map<string, number>();
+          for (const { categoryId, amount } of transactions) {
+            spentByCategory.set(categoryId, (spentByCategory.get(categoryId) ?? 0) + Math.abs(amount));
+          }
+          for (const budget of periodBudgets) {
+            spentByBudget.set(budget.id, spentByCategory.get(budget.categoryId) ?? 0);
+          }
+        }));
 
-        // Map budgets with spending status
         return budgets.map((budget) => {
-          const spent = spendingByCategory[budget.categoryId] || 0;
+          const spent = spentByBudget.get(budget.id) ?? 0;
           const percentage = budget.limitAmount > 0 ? Math.round((spent / budget.limitAmount) * 100) : spent > 0 ? 100 : 0;
           const isOverBudget = spent > budget.limitAmount;
           const isNearLimit = percentage >= budget.alertThreshold;

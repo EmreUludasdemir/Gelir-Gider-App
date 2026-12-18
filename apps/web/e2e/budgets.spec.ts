@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 
 test('shows the amount over a zero budget and filters zero-limit rows by spending', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 })
-  await mockAppRoutes(page, { budgets: [spentWithZeroLimit, idleZeroLimit, market] })
+  await mockAppRoutes(page, { budgets: [spentWithZeroLimit, idleZeroLimit, { ...market, period: 'yearly' }] })
   await page.goto('/dashboard/budgets')
 
   const rentCard = page.getByRole('article', { name: 'Kira' })
@@ -34,6 +34,7 @@ test('shows the amount over a zero budget and filters zero-limit rows by spendin
   await expect(rentCard).not.toContainText('%')
   await expect(coffeeCard.getByText('Sıfır limit, harcama yok.')).toBeVisible()
   await expect(coffeeCard.getByRole('progressbar')).toHaveCount(0)
+  await expect(marketCard.getByText('Yıllık')).toBeVisible()
   await expect(marketCard.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '70')
 
   const notifications = page.getByRole('region', { name: 'Bildirimler' })

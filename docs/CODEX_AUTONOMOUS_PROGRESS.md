@@ -177,3 +177,11 @@
 - [SWR's error handling guide](https://swr.vercel.app/docs/error-handling) describes rendering existing data alongside refresh errors. [Copilot Money](https://help.copilot.money/en/articles/9899887-improving-connections-performance) offers an in-app refresh action.
 - Verification passed for web lint, production build with TypeScript, 45 Jest tests, and 30 Chromium scenarios. The new tests cover first-load HTTP 503 followed by an empty response, and failed refresh with cached and filtered results.
 - Next priority is to check that weekly budget cards use weekly spending. The budget status endpoint currently queries one monthly date range for all budget periods.
+
+## 2026-12-18 — Calculate spending within the budget period (BG-005)
+
+- PR #33 remains an open draft and passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/49938067480) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/49938067535). GitHub metadata confirmed the default branch and the issue search returned no open issues.
+- Budget status previously used a single monthly query across all periods. It now fetches expenses by calendar week, month, or year and uses an exclusive upper date bound to include the full last day. Weeks start on Monday in the existing server-local calendar. Cache keys change at week and month boundaries. The web card labels yearly budgets explicitly.
+- [Revolut's analytics guide](https://help.revolut.com/help/accounts/budget-and-analytics/what-is-the-analytics-dashboard/) distinguishes weekly and monthly periods and documents their start controls. The budget API continues using the server calendar for this iteration.
+- Verification passed for 518 API unit tests, four Chromium budget scenarios, and both TypeScript builds. API lint reported two existing warnings in the uploads module. The regression tests cover week and year rollover, the last day of each period, and cache rollover.
+- Next priority is to give the web budget summary separate totals for each period. Its aggregate currently adds weekly, monthly, and yearly figures together.
