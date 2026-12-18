@@ -96,10 +96,9 @@ test('retries a first-load failure and shows a confirmed empty budget list', asy
 test('keeps cached budget cards and filters when a refresh fails', async ({ page }) => {
   await page.clock.install()
   await mockAppRoutes(page)
-  let requests = 0
+  let failRefresh = false
   await page.route('**/budgets/status', async (route) => {
-    requests += 1
-    if (requests === 2) {
+    if (failRefresh) {
       await route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
       return
     }
@@ -113,10 +112,18 @@ test('keeps cached budget cards and filters when a refresh fails', async ({ page
   await page.getByRole('button', { name: 'Dikkat', exact: true }).click()
   await expect(marketCard).toHaveCount(0)
 
-  await page.clock.fastForward(61_000)
+  // Let SWR's deduplication window expire before triggering a reconnect refresh.
+  await page.clock.fastForward(3_000)
+  failRefresh = true
+  const failedRefresh = page.waitForResponse((response) =>
+    response.url().endsWith('/budgets/status') && response.status() === 503,
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await failedRefresh
   const error = page.getByRole('region', { name: 'Bütçeler yüklenemedi.' })
   await expect(error.getByText('Son alınan bütçe verileri gösteriliyor.')).toBeVisible()
   await expect(rentCard).toBeVisible()
+  failRefresh = false
   await error.getByRole('button', { name: 'Tekrar Dene' }).press('Enter')
   await expect(error).toHaveCount(0)
   await expect(rentCard).toBeVisible()
