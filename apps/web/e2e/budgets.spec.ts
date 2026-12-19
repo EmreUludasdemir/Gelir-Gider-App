@@ -79,7 +79,7 @@ test('retries a first-load failure and shows a confirmed empty budget list', asy
   try {
     await expect(error.getByRole('alert')).toBeVisible()
     await expect(empty).toHaveCount(0)
-    await expect(page.getByText('Toplam Butce', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Butce Planlama' })).toHaveCount(0)
     const retry = error.getByRole('button', { name: 'Tekrar Dene' })
     await retry.press('Enter')
     await expect(retry).toBeDisabled()
@@ -128,4 +128,38 @@ test('keeps cached budget cards and filters when a refresh fails', async ({ page
   await expect(error).toHaveCount(0)
   await expect(rentCard).toBeVisible()
   await expect(marketCard).toHaveCount(0)
+})
+
+test('shows totals by budget period and uses monthly figures on the dashboard', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await mockAppRoutes(page, {
+    budgets: [
+      { ...rent, period: 'weekly', limitAmount: 400, spent: 100 },
+      market,
+      { ...rent, id: 'yearly-transport', categoryId: 'transport', categoryLabel: 'Ulaşım', period: 'yearly', limitAmount: 10000, spent: 9000 },
+    ],
+  })
+  await page.goto('/dashboard/budgets')
+
+  for (const [name, limit, spent, remaining, usage] of [
+    ['Haftalık', '400,00', '100,00', '300,00', '%25'],
+    ['Aylık', '5.000,00', '3.500,00', '1.500,00', '%70'],
+    ['Yıllık', '10.000,00', '9.000,00', '1.000,00', '%90'],
+  ]) {
+    const summary = page.getByRole('article', { name, exact: true })
+    const values = summary.locator('dd')
+    await expect(values).toHaveText([
+      limit + ' ₺',
+      spent + ' ₺',
+      remaining + ' ₺',
+      usage,
+    ])
+    expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  }
+
+  await page.goto('/dashboard')
+  const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
+  const monthlyUsage = indicators.getByText('Bütçe kullanımı', { exact: true }).locator('../..')
+  await expect(monthlyUsage.getByText('%70,0', { exact: true })).toBeVisible()
+  await expect(monthlyUsage.getByText('Aylık bütçeler')).toBeVisible()
 })

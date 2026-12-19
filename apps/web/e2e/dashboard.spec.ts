@@ -239,7 +239,7 @@ test.describe('Dashboard', () => {
     const indicators = page.getByRole('region', { name: 'Diğer göstergeler' })
     await expect(indicators.getByText('Hesaplanamadı', { exact: true })).toHaveCount(2)
     await expect(indicators.getByText('Bu ay gelir kaydı yok')).toBeVisible()
-    await expect(indicators.getByText('Bütçe limiti yok')).toBeVisible()
+    await expect(indicators.getByText('Aylık bütçe limiti yok')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Bütçe durumu' }).getByText('Henüz bütçe oluşturulmadı.')).toBeVisible()
     expect(await indicators.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   })

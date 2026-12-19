@@ -68,7 +68,7 @@ export function Dashboard2KPIs(props: Dashboard2KPIsProps) {
     ? 'default'
     : budgetUsage > 1 ? 'danger' : budgetUsage > 0.8 ? 'warning' : 'success'
   const budgetSubtitle = hasBudgetData
-    ? (isTurkish ? 'Bütçe limiti yok' : 'No budget limit')
+    ? (isTurkish ? 'Aylık bütçe limiti yok' : 'No monthly budget limit')
     : (isTurkish ? 'Bütçe verisi yüklenemedi' : 'Budget data could not load')
   const recurringSubtitle = hasExpenses
     ? (isTurkish ? 'Abonelik verisi yüklenemedi' : 'Subscription data could not load')
@@ -91,7 +91,7 @@ export function Dashboard2KPIs(props: Dashboard2KPIsProps) {
         <KPICard
           title={isTurkish ? 'Bütçe kullanımı' : 'Budget usage'}
           value={budgetUsage === null ? (props.budgetsLoading ? loading : unavailable) : percent.format(budgetUsage)}
-          subtitle={budgetUsage === null && !props.budgetsLoading ? budgetSubtitle : undefined}
+          subtitle={budgetUsage !== null ? (isTurkish ? 'Aylık bütçeler' : 'Monthly budgets') : props.budgetsLoading ? undefined : budgetSubtitle}
           icon={PieChart}
           tone={budgetTone}
         />

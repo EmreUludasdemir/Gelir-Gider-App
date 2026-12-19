@@ -13,7 +13,7 @@ import {
   useDuplicateGroups
 } from '@/lib/hooks'
 import { getApiErrorMessage } from '@/lib/api'
-import { getBudgetPressure } from '@/lib/dashboard-budgets'
+import { getBudgetPressure, getBudgetUsage, summarizeBudgetPeriods } from '@/lib/dashboard-budgets'
 import { Spinner } from '@/components/ui/Spinner'
 import { useAuth } from '@/components/auth-provider'
 import { DashboardEmptyState } from '@/components/dashboard/DashboardEmptyState'
@@ -139,11 +139,10 @@ export default function DashboardPage() {
   const expense = summary.totals.expense
   const savingsRate = income > 0 ? (income - expense) / income : null
   
-  const totalBudgetLimit = budgets?.reduce((sum, b) => sum + b.limitAmount, 0) || 0
-  const totalBudgetSpent = budgets?.reduce((sum, b) => sum + (b.spent || 0), 0) || 0
-  const budgetUsage = totalBudgetLimit > 0 ? totalBudgetSpent / totalBudgetLimit : null
+  const monthlyBudget = summarizeBudgetPeriods(budgets ?? []).monthly
+  const budgetUsage = getBudgetUsage(monthlyBudget)
+  const overbudgetCount = monthlyBudget.overCount
   const budgetStatuses = budgets?.map(budget => getBudgetPressure(budget).status)
-  const overbudgetCount = budgetStatuses?.filter(status => status === 'over').length ?? 0
   const riskyCategoriesCount = budgetStatuses?.filter(status => status !== 'safe').length ?? null
 
   const hasExpenses = expense > 0

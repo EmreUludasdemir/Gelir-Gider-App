@@ -11,8 +11,6 @@ import {
   Plus,
   Target,
   Trash2,
-  TrendingDown,
-  Wallet,
   XCircle,
   Loader2
 } from 'lucide-react'
@@ -25,7 +23,7 @@ import { useBudgetStatus } from '@/lib/hooks'
 import { createBudget, deleteBudget, type Budget } from '@/lib/api'
 import { usePreferences } from '@/lib/PreferencesContext'
 import { useTranslation } from '@/lib/translations'
-import { getBudgetPressure, getBudgetUsage } from '@/lib/dashboard-budgets'
+import { BUDGET_PERIODS, getBudgetPeriod, getBudgetPressure, getBudgetUsage, summarizeBudgetPeriods } from '@/lib/dashboard-budgets'
 
 type BudgetStatus = 'safe' | 'watch' | 'over'
 const EMPTY_BUDGETS: Budget[] = []
@@ -50,7 +48,6 @@ function getBudgetVisuals(status: BudgetStatus) {
       return {
         tone: 'border-success/25 bg-success/10 text-success',
         bar: 'bg-success',
-        bg: 'bg-success/20',
         icon: <CheckCircle2 className="h-4 w-4" />,
         label: 'Guvenli',
       }
@@ -58,7 +55,6 @@ function getBudgetVisuals(status: BudgetStatus) {
       return {
         tone: 'border-warning/25 bg-warning/10 text-warning',
         bar: 'bg-warning',
-        bg: 'bg-warning/20',
         icon: <AlertCircle className="h-4 w-4" />,
         label: 'Dikkat',
       }
@@ -66,7 +62,6 @@ function getBudgetVisuals(status: BudgetStatus) {
       return {
         tone: 'border-destructive/25 bg-destructive/10 text-destructive',
         bar: 'bg-destructive',
-        bg: 'bg-destructive/20',
         icon: <XCircle className="h-4 w-4" />,
         label: 'Asildi',
       }
@@ -77,6 +72,13 @@ export default function BudgetsPage() {
   const { showToast } = useToast()
   const { language, formatCurrency } = usePreferences()
   const isTurkish = language === 'tr'
+  const periodLabels = isTurkish
+    ? { weekly: 'Haftalık', monthly: 'Aylık', yearly: 'Yıllık' }
+    : { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' }
+  const percent = new Intl.NumberFormat(isTurkish ? 'tr-TR' : 'en-US', {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  })
   const { t } = useTranslation(language)
   const shownAlerts = useRef(new Set<string>())
   const { data, error, isValidating, mutate } = useBudgetStatus()
@@ -91,30 +93,11 @@ export default function BudgetsPage() {
     period: 'monthly' as 'monthly' | 'weekly'
   })
 
-  const { totalAllocated, totalSpent, safeCount, watchCount, overCount } = useMemo(() => {
-    let alloc = 0
-    let spent = 0
-    let safe = 0
-    let watch = 0
-    let over = 0
-
-    budgetsWithSpending.forEach(b => {
-      alloc += b.limitAmount
-      spent += b.spent || 0
-      const status = getCategoryBudgetStatus(b)
-      if (status === 'safe') safe++
-      else if (status === 'watch') watch++
-      else over++
-    })
-
-    return { totalAllocated: alloc, totalSpent: spent, safeCount: safe, watchCount: watch, overCount: over }
-  }, [budgetsWithSpending])
-
-  const overallUsage = getBudgetUsage({ limitAmount: totalAllocated, spent: totalSpent })
-  const totalRemaining = totalAllocated - totalSpent
-  const overallStatus = overallUsage === null
-    ? (totalSpent > 0 ? 'over' : 'safe')
-    : getBudgetStatus(overallUsage * 100)
+  const periodTotals = useMemo(() => summarizeBudgetPeriods(budgetsWithSpending), [budgetsWithSpending])
+  const statusCounts = { safe: 0, watch: 0, over: 0 }
+  for (const budget of budgetsWithSpending) {
+    statusCounts[getCategoryBudgetStatus(budget)]++
+  }
 
   const filteredBudgets = useMemo(() => {
     if (filter === 'all') return budgetsWithSpending
@@ -196,8 +179,6 @@ export default function BudgetsPage() {
     }
   }
 
-  const overallVisuals = getBudgetVisuals(overallStatus)
-
   const retryPanel = error ? (
     <section aria-labelledby="budget-load-error" className="space-y-3 rounded-[24px] border border-destructive/20 bg-destructive/5 p-5">
       <h2 id="budget-load-error" className="font-semibold text-destructive">
@@ -256,22 +237,46 @@ export default function BudgetsPage() {
             </p>
           </div>
           
-          <div className="grid w-full gap-3 sm:grid-cols-2 xl:min-w-[280px]">
-            <div className={`rounded-[24px] border p-4 backdrop-blur-sm animate-scale-in border-border/70 bg-background/75`}>
-              <div className="flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-muted-foreground" />
-                <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Toplam Butce</p>
-              </div>
-              <p className="mt-2 text-xl font-display font-semibold text-foreground truncate">{formatCurrency(totalAllocated)}</p>
+          {budgetsWithSpending.length > 0 && (
+            <div className="grid w-full gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {BUDGET_PERIODS.map(period => {
+                const totals = periodTotals[period]
+                if (totals.count === 0) return null
+                const usage = getBudgetUsage(totals)
+                const remaining = totals.limitAmount - totals.spent
+
+                return (
+                  <article key={period} aria-labelledby={`budget-summary-${period}`} className="min-w-0 rounded-[24px] border border-border/70 bg-background/75 p-4">
+                    <h2 id={`budget-summary-${period}`} className="text-base font-semibold text-foreground">{periodLabels[period]}</h2>
+                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                      <div className="min-w-0">
+                        <dt className="text-muted-foreground">{isTurkish ? 'Bütçe limiti' : 'Budget limit'}</dt>
+                        <dd className="mt-1 font-semibold tabular-nums [overflow-wrap:anywhere]">{formatCurrency(totals.limitAmount)}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-muted-foreground">{isTurkish ? 'Harcanan' : 'Spent'}</dt>
+                        <dd className="mt-1 font-semibold tabular-nums [overflow-wrap:anywhere]">{formatCurrency(totals.spent)}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-muted-foreground">
+                          {remaining < 0 ? (isTurkish ? 'Toplam limit aşımı' : 'Total over budget') : (isTurkish ? 'Kalan' : 'Remaining')}
+                        </dt>
+                        <dd className={`mt-1 font-semibold tabular-nums [overflow-wrap:anywhere] ${remaining < 0 ? 'text-destructive' : ''}`}>
+                          {formatCurrency(Math.abs(remaining))}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-muted-foreground">{isTurkish ? 'Kullanım' : 'Usage'}</dt>
+                        <dd className="mt-1 font-semibold tabular-nums [overflow-wrap:anywhere]">
+                          {usage === null ? (isTurkish ? 'Toplam limit sıfır' : 'Total limit is zero') : percent.format(usage)}
+                        </dd>
+                      </div>
+                    </dl>
+                  </article>
+                )
+              })}
             </div>
-            <div className={`rounded-[24px] border p-4 backdrop-blur-sm animate-scale-in border-border/70 bg-background/75`}>
-              <div className="flex items-center gap-2">
-                <TrendingDown className="h-4 w-4 text-muted-foreground" />
-                <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Toplam Harcanan</p>
-              </div>
-              <p className="mt-2 text-xl font-display font-semibold text-foreground truncate">{formatCurrency(totalSpent)}</p>
-            </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -281,48 +286,33 @@ export default function BudgetsPage() {
         <section className="rounded-[28px] border border-border/70 bg-card/85 p-6 shadow-[0_16px_34px_rgba(15,76,92,0.08)] flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-3">
-              <div className={`flex h-10 w-10 items-center justify-center rounded-2xl ${overallVisuals.bg}`}>
-                <Activity className={`h-5 w-5 ${overallVisuals.tone.split(' ')[2]}`} />
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10">
+                <Activity aria-hidden="true" className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <h2 className="text-lg font-display font-semibold text-foreground">Genel Durum</h2>
-                <p className="text-sm text-muted-foreground">Tum butcelerin ortak saglik durumu.</p>
+                <h2 className="text-lg font-display font-semibold text-foreground">{isTurkish ? 'Kategori durumları' : 'Category status'}</h2>
               </div>
             </div>
 
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <div className="rounded-[20px] border border-success/20 bg-success/10 p-4">
                 <p className="text-xs uppercase tracking-[0.18em] text-success/80">Guvenli</p>
-                <p className="mt-2 text-2xl font-display font-semibold text-success">{safeCount}</p>
+                <p className="mt-2 text-2xl font-display font-semibold text-success">{statusCounts.safe}</p>
                 <p className="mt-1 text-xs text-muted-foreground">kategori</p>
               </div>
               <div className="rounded-[20px] border border-warning/25 bg-warning/10 p-4">
                 <p className="text-xs uppercase tracking-[0.18em] text-warning/80">Dikkat</p>
-                <p className="mt-2 text-2xl font-display font-semibold text-warning">{watchCount}</p>
+                <p className="mt-2 text-2xl font-display font-semibold text-warning">{statusCounts.watch}</p>
                 <p className="mt-1 text-xs text-muted-foreground">kategori</p>
               </div>
               <div className="rounded-[20px] border border-destructive/20 bg-destructive/10 p-4">
                 <p className="text-xs uppercase tracking-[0.18em] text-destructive/80">Asildi</p>
-                <p className="mt-2 text-2xl font-display font-semibold text-destructive">{overCount}</p>
+                <p className="mt-2 text-2xl font-display font-semibold text-destructive">{statusCounts.over}</p>
                 <p className="mt-1 text-xs text-muted-foreground">kategori</p>
               </div>
             </div>
           </div>
 
-          <div className="mt-6 rounded-[20px] border border-border/60 bg-muted/30 p-4 flex flex-wrap items-center justify-between gap-4">
-             <div>
-               <p className="text-sm font-medium text-foreground">{totalRemaining < 0 ? (isTurkish ? 'Toplam limit aşımı' : 'Total over budget') : 'Kalan Butce (Tahmini)'}</p>
-               <p className={`text-lg font-bold truncate mt-1 ${totalRemaining < 0 ? 'text-destructive' : 'text-foreground'}`}>
-                 {formatCurrency(totalRemaining)}
-               </p>
-             </div>
-             <div className="text-right flex-shrink-0">
-               <p className="text-sm font-medium text-foreground">Kullanim</p>
-               <p className={`text-lg font-bold mt-1 ${overallVisuals.tone.split(' ')[2]}`}>
-                 {overallUsage === null ? (isTurkish ? 'Toplam limit sıfır' : 'Total limit is zero') : `%${(overallUsage * 100).toFixed(1)}`}
-               </p>
-             </div>
-          </div>
         </section>
 
         {/* New Budget Form */}
@@ -459,7 +449,7 @@ export default function BudgetsPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h3 id={`budget-category-${budget.id}`} className="text-base font-semibold text-foreground truncate">{budget.categoryLabel}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground capitalize">{budget.period === 'weekly' ? 'Haftalık' : budget.period === 'yearly' ? 'Yıllık' : 'Aylık'}</p>
+                      <p className="mt-1 text-sm text-muted-foreground capitalize">{periodLabels[getBudgetPeriod(budget.period)]}</p>
                     </div>
                     <span className={`flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${visuals.tone}`}>
                       {visuals.icon}

@@ -186,3 +186,10 @@
 - Verification passed for 518 API unit tests, four Chromium budget scenarios, and both TypeScript builds. API lint reported two existing warnings in the uploads module. The regression tests cover week and year rollover, the last day of each period, and cache rollover.
 - The first hosted E2E run timed out in the previous budget refresh test. The test now triggers a reconnect revalidation explicitly. All four budget scenarios passed twice against the local production build.
 - Next priority is to give the web budget summary separate totals for each period. Its aggregate currently adds weekly, monthly, and yearly figures together.
+
+## 2026-12-19 — Show budget totals by period (BG-005)
+
+- PR #34 is open and passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50190685209) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50190685360). GitHub metadata confirmed the default branch and the issue search returned no open issues.
+- The Budgets page shows separate allocations, spending, remaining or overage amounts, and usage for each configured period. The dashboard's monthly usage and over-budget summary use monthly budgets. [Monzo's Trends guide](https://monzo.com/help/budgeting-overdrafts-savings/trends-months-years-web) describes separate monthly and yearly totals.
+- Verification passed for web lint, the production build with TypeScript, 45 Jest tests, and 24 Chromium scenarios against the production build. The new test checks limits, spending, remaining amounts, and usage for three periods at 320 px, along with monthly-only usage on the dashboard.
+- Next priority is to align budget messages in the analytics action feed with the configured calendar periods. The feed still compares all limits to monthly transactions.
