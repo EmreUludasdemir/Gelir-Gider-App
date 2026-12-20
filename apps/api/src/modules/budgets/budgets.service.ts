@@ -108,8 +108,7 @@ export class BudgetsService {
     return { success: true };
   }
 
-  async getBudgetStatus(userId: string) {
-    const now = new Date();
+  async getBudgetStatus(userId: string, { now = new Date(), fresh = false } = {}) {
     const year = now.getFullYear();
     const month = now.getMonth();
     const monday = now.getDate() - ((now.getDay() + 6) % 7);
@@ -124,63 +123,61 @@ export class BudgetsService {
       CachePrefix.BUDGET, userId, 'status', weekStart.toISOString(), monthStart.toISOString(),
     );
 
-    return this.cache.getOrSet(
-      cacheKey,
-      async () => {
-        const budgets = await this.findAll(userId);
-        const budgetsByPeriod: Record<keyof typeof periods, typeof budgets> = {
-          weekly: [],
-          monthly: [],
-          yearly: [],
-        };
-        for (const budget of budgets) {
-          const period = budget.period === 'weekly' || budget.period === 'yearly' ? budget.period : 'monthly';
-          budgetsByPeriod[period].push(budget);
-        }
+    const calculateStatus = async () => {
+      const budgets = await this.findAll(userId);
+      const budgetsByPeriod: Record<keyof typeof periods, typeof budgets> = {
+        weekly: [],
+        monthly: [],
+        yearly: [],
+      };
+      for (const budget of budgets) {
+        const period = budget.period === 'weekly' || budget.period === 'yearly' ? budget.period : 'monthly';
+        budgetsByPeriod[period].push(budget);
+      }
 
-        const spentByBudget = new Map<string, number>();
-        await Promise.all((['weekly', 'monthly', 'yearly'] as const).map(async (period) => {
-          const periodBudgets = budgetsByPeriod[period];
-          if (periodBudgets.length === 0) return;
+      const spentByBudget = new Map<string, number>();
+      await Promise.all((['weekly', 'monthly', 'yearly'] as const).map(async (period) => {
+        const periodBudgets = budgetsByPeriod[period];
+        if (periodBudgets.length === 0) return;
 
-          const transactions = await this.prisma.transaction.findMany({
-            where: {
-              userId,
-              type: 'expense',
-              categoryId: { in: periodBudgets.map((budget) => budget.categoryId) },
-              date: periods[period],
-            },
-            select: { categoryId: true, amount: true },
-          });
-
-          const spentByCategory = new Map<string, number>();
-          for (const { categoryId, amount } of transactions) {
-            spentByCategory.set(categoryId, (spentByCategory.get(categoryId) ?? 0) + Math.abs(amount));
-          }
-          for (const budget of periodBudgets) {
-            spentByBudget.set(budget.id, spentByCategory.get(budget.categoryId) ?? 0);
-          }
-        }));
-
-        return budgets.map((budget) => {
-          const spent = spentByBudget.get(budget.id) ?? 0;
-          const percentage = budget.limitAmount > 0 ? Math.round((spent / budget.limitAmount) * 100) : spent > 0 ? 100 : 0;
-          const isOverBudget = spent > budget.limitAmount;
-          const isNearLimit = percentage >= budget.alertThreshold;
-
-          return {
-            ...budget,
-            spent,
-            remaining: Math.max(0, budget.limitAmount - spent),
-            percentage: Math.min(percentage, 100),
-            isOverBudget,
-            isNearLimit,
-            status: isOverBudget ? 'over' : isNearLimit ? 'warning' : 'ok',
-          };
+        const transactions = await this.prisma.transaction.findMany({
+          where: {
+            userId,
+            type: 'expense',
+            categoryId: { in: periodBudgets.map((budget) => budget.categoryId) },
+            date: periods[period],
+          },
+          select: { categoryId: true, amount: true },
         });
-      },
-      CacheTTL.SHORT, // 1 minute TTL - budget status changes with transactions
-    );
+
+        const spentByCategory = new Map<string, number>();
+        for (const { categoryId, amount } of transactions) {
+          spentByCategory.set(categoryId, (spentByCategory.get(categoryId) ?? 0) + Math.abs(amount));
+        }
+        for (const budget of periodBudgets) {
+          spentByBudget.set(budget.id, spentByCategory.get(budget.categoryId) ?? 0);
+        }
+      }));
+
+      return budgets.map((budget) => {
+        const spent = spentByBudget.get(budget.id) ?? 0;
+        const percentage = budget.limitAmount > 0 ? Math.round((spent / budget.limitAmount) * 100) : spent > 0 ? 100 : 0;
+        const isOverBudget = spent > budget.limitAmount;
+        const isNearLimit = percentage >= budget.alertThreshold;
+
+        return {
+          ...budget,
+          spent,
+          remaining: Math.max(0, budget.limitAmount - spent),
+          percentage: Math.min(percentage, 100),
+          isOverBudget,
+          isNearLimit,
+          status: isOverBudget ? 'over' : isNearLimit ? 'warning' : 'ok',
+        };
+      });
+    };
+
+    return fresh ? calculateStatus() : this.cache.getOrSet(cacheKey, calculateStatus, CacheTTL.SHORT);
   }
 
   private async invalidateAnalyticsCaches(userId: string) {

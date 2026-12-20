@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AnalyticsService } from './analytics.service';
 import { PrismaService } from '../../prisma.service';
 import { RedisService } from '../../redis.service';
+import { BudgetsService } from '../budgets/budgets.service';
 
 describe('AnalyticsService', () => {
   let service: AnalyticsService;
@@ -28,9 +29,6 @@ describe('AnalyticsService', () => {
     transaction: {
       findMany: jest.fn(),
     },
-    budget: {
-      findMany: jest.fn(),
-    },
     bill: {
       findMany: jest.fn(),
     },
@@ -42,6 +40,8 @@ describe('AnalyticsService', () => {
       upsert: jest.fn(),
     },
   };
+
+  const mockBudgetsService = { getBudgetStatus: jest.fn() };
 
   const mockRedisService = {
     get: jest.fn(),
@@ -55,6 +55,7 @@ describe('AnalyticsService', () => {
         AnalyticsService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: RedisService, useValue: mockRedisService },
+        { provide: BudgetsService, useValue: mockBudgetsService },
       ],
     }).compile();
 
@@ -277,12 +278,15 @@ describe('AnalyticsService', () => {
         mockTransaction({ type: 'income', amount: 1000, date: new Date() }),
         mockTransaction({ type: 'expense', amount: -700, date: new Date(), categoryId: 'food' }),
       ]);
-      mockPrismaService.budget.findMany.mockResolvedValue([
+      mockBudgetsService.getBudgetStatus.mockResolvedValue([
         {
           categoryId: 'food',
           categoryLabel: 'Yemek',
+          period: 'monthly',
+          spent: 700,
           limitAmount: 500,
-          alertThreshold: 80,
+          isOverBudget: true,
+          isNearLimit: true,
         },
       ]);
       mockPrismaService.bill.findMany.mockResolvedValue([
@@ -315,6 +319,34 @@ describe('AnalyticsService', () => {
         expect.objectContaining({ items: expect.any(Array) }),
         120,
       );
+    });
+
+    it('uses fresh period spending for budget actions, including zero-limit budgets', async () => {
+      mockRedisService.get.mockResolvedValueOnce({
+        generatedAt: new Date(2000, 0, 1).toISOString(),
+        attentionScore: 0,
+        items: [],
+      });
+      jest.spyOn(service, 'getSavingsActions').mockResolvedValue([]);
+      mockPrismaService.transaction.findMany.mockResolvedValue([
+        mockTransaction({ type: 'expense', amount: -950, categoryId: 'weekly' }),
+      ]);
+      mockPrismaService.bill.findMany.mockResolvedValue([]);
+      mockPrismaService.subscription.findMany.mockResolvedValue([]);
+      mockBudgetsService.getBudgetStatus.mockResolvedValue([
+        { categoryId: 'weekly', period: 'weekly', spent: 100, limitAmount: 500, isOverBudget: false, isNearLimit: false },
+        { categoryId: 'yearly', categoryLabel: 'Ulaşım', period: 'yearly', spent: 1200, limitAmount: 1000, isOverBudget: true, isNearLimit: true },
+        { categoryId: 'zero', categoryLabel: 'Kahve', period: 'weekly', spent: 25, limitAmount: 0, isOverBudget: true, isNearLimit: true },
+        { categoryId: 'idle', period: 'monthly', spent: 0, limitAmount: 0, isOverBudget: false, isNearLimit: true },
+      ]);
+
+      const result = await service.getActionFeed(mockUserId);
+
+      expect(mockBudgetsService.getBudgetStatus).toHaveBeenCalledWith(mockUserId, { now: expect.any(Date), fresh: true });
+      expect(result.items.filter((item) => item.type === 'budget')).toEqual([
+        expect.objectContaining({ id: 'budget:yearly', priority: 'high', description: 'Yıllık kullanım %120.', impactAmount: 200 }),
+        expect.objectContaining({ id: 'budget:zero', priority: 'high', description: 'Haftalık sıfır limit ₺25.00 aşıldı.', impactAmount: 25 }),
+      ]);
     });
   });
 });
