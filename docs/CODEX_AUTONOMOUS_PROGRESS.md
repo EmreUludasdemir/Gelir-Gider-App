@@ -193,3 +193,11 @@
 - The Budgets page shows separate allocations, spending, remaining or overage amounts, and usage for each configured period. The dashboard's monthly usage and over-budget summary use monthly budgets. [Monzo's Trends guide](https://monzo.com/help/budgeting-overdrafts-savings/trends-months-years-web) describes separate monthly and yearly totals.
 - Verification passed for web lint, the production build with TypeScript, 45 Jest tests, and 24 Chromium scenarios against the production build. The new test checks limits, spending, remaining amounts, and usage for three periods at 320 px, along with monthly-only usage on the dashboard.
 - Next priority is to align budget messages in the analytics action feed with the configured calendar periods. The feed still compares all limits to monthly transactions.
+
+## 2026-12-20 — Use budget periods in the analytics action feed (BG-005)
+
+- PR #35 remains open and passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50415442054) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50415442057). GitHub metadata confirmed the default branch and the issue search returned no open issues.
+- Budget actions now use the budget service's weekly, monthly, or yearly calculations. A rebuilt feed reads fresh spending after transaction mutations. Numeric usage appears for positive limits and an overage amount appears for zero limits. Cached feeds from the previous day are recalculated.
+- [Revolut's spending analytics guide](https://help.revolut.com/en-US/help/accounts/budget-and-analytics/how-can-i-see-my-spending-and-income-analytics/) presents different timeframes for interpreting spending totals.
+- Verification passed for 520 API unit tests and the API TypeScript build. API lint reported the two existing uploads warnings. Regression coverage includes an older cached feed, weekly and yearly actions, zero-limit wording, and bypassing stale spending.
+- Next priority is to align smart budget notifications with budget periods. The notification service still queries monthly expenses independently.

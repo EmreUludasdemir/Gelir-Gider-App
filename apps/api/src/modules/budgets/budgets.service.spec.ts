@@ -522,6 +522,20 @@ describe('BudgetsService', () => {
       }
     });
 
+    it('does not reuse cached spending when the caller requests fresh status', async () => {
+      prisma.budget.findMany.mockResolvedValue([mockBudget]);
+      prisma.transaction.findMany.mockResolvedValue([
+        createMockTransaction({ categoryId: 'food', amount: -400, type: 'expense' }),
+      ]);
+      cache.getOrSet.mockImplementation(async (key, fetch) =>
+        key.includes(':status:') ? [{ spent: 100 }] : fetch(),
+      );
+
+      const result = await service.getBudgetStatus(userId, { fresh: true });
+
+      expect(result[0].spent).toBe(400);
+    });
+
     it('should use cache for budget status', async () => {
       prisma.budget.findMany.mockResolvedValue([mockBudget]);
       prisma.transaction.findMany.mockResolvedValue([]);

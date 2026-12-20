@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma.service";
 import { RedisService } from "../../redis.service";
+import { BudgetsService } from "../budgets/budgets.service";
 
 interface MonthlyData {
   month: string;
@@ -70,7 +71,8 @@ export interface ActionFeed {
 export class AnalyticsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly redis: RedisService
+    private readonly redis: RedisService,
+    private readonly budgetsService: BudgetsService,
   ) {}
 
   /**
@@ -384,9 +386,9 @@ export class AnalyticsService {
   async getActionFeed(userId: string): Promise<ActionFeed> {
     const cacheKey = `analytics:action-feed:${userId}`;
     const cached = await this.redis.get<ActionFeed>(cacheKey);
-    if (cached) return cached;
-
     const now = new Date();
+    if (cached && new Date(cached.generatedAt).toDateString() === now.toDateString()) return cached;
+
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
     const nextWeek = new Date(now);
@@ -400,10 +402,8 @@ export class AnalyticsService {
             date: { gte: monthStart, lte: now },
           },
         }),
-        this.prisma.budget.findMany({
-          where: { userId, isActive: true },
-          orderBy: { categoryLabel: "asc" },
-        }),
+        // A rebuilt feed must read current expenses after transaction changes.
+        this.budgetsService.getBudgetStatus(userId, { now, fresh: true }),
         this.prisma.bill.findMany({
           where: {
             userId,
@@ -421,7 +421,7 @@ export class AnalyticsService {
 
     const items: ActionFeedItem[] = [
       ...this.buildCashFlowActionItems(monthTransactions, upcomingBills, monthEnd),
-      ...this.buildBudgetActionItems(budgets, monthTransactions),
+      ...this.buildBudgetActionItems(budgets),
       ...this.buildBillActionItems(upcomingBills, now),
       ...this.buildSubscriptionActionItems(subscriptions),
       ...this.buildSavingsActionItems(savingsActions),
@@ -618,45 +618,28 @@ export class AnalyticsService {
   }
 
   private buildBudgetActionItems(
-    budgets: Array<{
-      categoryId: string;
-      categoryLabel: string;
-      limitAmount: number;
-      alertThreshold: number;
-    }>,
-    monthTransactions: Array<{ categoryId: string; amount: number; type: string }>,
+    budgets: Awaited<ReturnType<BudgetsService["getBudgetStatus"]>>,
   ): ActionFeedItem[] {
-    const spendingByCategory = new Map<string, number>();
-    monthTransactions
-      .filter((transaction) => transaction.type === "expense")
-      .forEach((transaction) => {
-        spendingByCategory.set(
-          transaction.categoryId,
-          (spendingByCategory.get(transaction.categoryId) || 0) + Math.abs(transaction.amount),
-        );
-      });
+    return budgets.flatMap((budget): ActionFeedItem[] => {
+      const { spent, limitAmount, isOverBudget, isNearLimit } = budget;
+      const period = budget.period === "weekly" ? "Haftalık" : budget.period === "yearly" ? "Yıllık" : "Aylık";
+      const zeroLimit = limitAmount <= 0;
+      if (!isOverBudget && (zeroLimit || !isNearLimit)) return [];
 
-    return budgets
-      .map<ActionFeedItem | null>((budget) => {
-        const spent = spendingByCategory.get(budget.categoryId) || 0;
-        const percentage = budget.limitAmount > 0 ? (spent / budget.limitAmount) * 100 : spent > 0 ? 100 : 0;
-        if (percentage < budget.alertThreshold) {
-          return null;
-        }
-
-        const isOver = spent > budget.limitAmount;
-        const overage = Math.max(0, spent - budget.limitAmount);
-        return {
-          id: `budget:${budget.categoryId}`,
-          type: "budget" as const,
-          priority: isOver ? "high" as const : "medium" as const,
-          title: isOver ? `${budget.categoryLabel} butcesi asildi` : `${budget.categoryLabel} butcesi sinirda`,
-          description: `%${Math.round(percentage)} kullanim gorunuyor.`,
-          impactAmount: Number((isOver ? overage : Math.max(0, budget.limitAmount - spent)).toFixed(2)),
-          href: "/dashboard/budgets",
-        };
-      })
-      .filter((item): item is ActionFeedItem => item !== null);
+      const impactAmount = Number(Math.abs(spent - limitAmount).toFixed(2));
+      const description = zeroLimit
+        ? `${period} sıfır limit ₺${impactAmount.toFixed(2)} aşıldı.`
+        : `${period} kullanım %${Math.round((spent / limitAmount) * 100)}.`;
+      return [{
+        id: `budget:${budget.categoryId}`,
+        type: "budget",
+        priority: isOverBudget ? "high" : "medium",
+        title: isOverBudget ? `${budget.categoryLabel} bütçesi aşıldı` : `${budget.categoryLabel} bütçesi sınırda`,
+        description,
+        impactAmount,
+        href: "/dashboard/budgets",
+      }];
+    });
   }
 
   private buildBillActionItems(
