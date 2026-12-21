@@ -201,3 +201,11 @@
 - [Revolut's spending analytics guide](https://help.revolut.com/en-US/help/accounts/budget-and-analytics/how-can-i-see-my-spending-and-income-analytics/) presents different timeframes for interpreting spending totals.
 - Verification passed for 520 API unit tests and the API TypeScript build. API lint reported the two existing uploads warnings. Regression coverage includes an older cached feed, weekly and yearly actions, zero-limit wording, and bypassing stale spending.
 - Next priority is to align smart budget notifications with budget periods. The notification service still queries monthly expenses independently.
+
+## 2026-12-21 — Align smart budget notifications with budget periods (BG-005)
+
+- PR #36 is open and passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50557587107) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50557587247). GitHub metadata confirmed the default branch and the issue search returned no open issues.
+- Smart notifications now use fresh week, month, or year spending from the budget service. An exact limit is a warning. An overage displays its amount, including when the limit is zero. Push and scheduled email use the same message.
+- [Monzo's budget target guide](https://monzo.com/blog/2017/03/31/budget-targets) documents an alert when spending exceeds the target. The two existing near-limit thresholds continue to apply.
+- Verification passed for 523 API unit tests and the TypeScript build. API lint reported two existing uploads warnings. Tests cover each period, exact and zero limits, and the email payload with a mocked transport.
+- Next priority is to prevent repeated scheduled alerts for the same budget period and severity. The scheduler currently sends every qualifying alert on each check.

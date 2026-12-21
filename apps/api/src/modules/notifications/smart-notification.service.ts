@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { PrismaService } from "../../prisma.service";
+import { BudgetsService } from "../budgets/budgets.service";
 
 export interface SmartNotification {
   id: string;
@@ -37,7 +38,10 @@ export class SmartNotificationService {
   private readonly logger = new Logger(SmartNotificationService.name);
   private preferences: Map<string, NotificationPreferences> = new Map();
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly budgetsService: BudgetsService,
+  ) {}
 
   // Check for spending anomalies
   async detectAnomalies(userId: string): Promise<SmartNotification[]> {
@@ -299,73 +303,52 @@ export class SmartNotificationService {
     return notifications;
   }
 
-  // Check budget alerts
   async getBudgetAlerts(userId: string): Promise<SmartNotification[]> {
+    const now = new Date();
+    const budgets = await this.budgetsService.getBudgetStatus(userId, { now, fresh: true });
     const notifications: SmartNotification[] = [];
 
-    // Get current month range
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-
-    // Get all budgets for user
-    const budgets = await this.prisma.budget.findMany({
-      where: { userId },
-    });
-
     for (const budget of budgets) {
-      // Calculate spending for this category
-      const spending = await this.prisma.transaction.aggregate({
-        where: {
-          userId,
-          type: "expense",
-          categoryId: budget.categoryId,
-          date: {
-            gte: startOfMonth,
-            lte: endOfMonth,
-          },
-        },
-        _sum: { amount: true },
-      });
+      const { id, categoryLabel, spent, limitAmount, isOverBudget, remaining } = budget;
+      const periodLabel = budget.period === "weekly" ? "haftalık" : budget.period === "yearly" ? "yıllık" : "aylık";
+      const notification = {
+        type: "budget" as const,
+        createdAt: now,
+        actionUrl: "/budgets",
+        data: { budgetId: id, spent, limit: limitAmount },
+      };
 
-      const spent = Math.abs(spending._sum.amount || 0);
-      const percentUsed = (spent / budget.limitAmount) * 100;
-
-      if (percentUsed >= 100) {
+      if (isOverBudget) {
         notifications.push({
-          id: `budget_exceeded_${budget.id}`,
-          type: "budget",
+          ...notification,
+          id: `budget_exceeded_${id}`,
           title: "Bütçe Aşıldı!",
-          message: `"${budget.categoryLabel}" kategorisinde bütçeyi ₺${(spent - budget.limitAmount).toFixed(2)} aştınız!`,
+          message: `"${categoryLabel}" kategorisinde ${periodLabel} bütçeyi ₺${(spent - limitAmount).toFixed(2)} aştınız!`,
           icon: "🔴",
           priority: "urgent",
-          createdAt: new Date(),
-          actionUrl: "/budgets",
-          data: { budgetId: budget.id, spent, limit: budget.limitAmount },
         });
-      } else if (percentUsed >= 90) {
+        continue;
+      }
+
+      if (limitAmount <= 0) continue;
+      const percentUsed = (spent / limitAmount) * 100;
+      if (percentUsed >= 90) {
         notifications.push({
-          id: `budget_warning_${budget.id}`,
-          type: "budget",
+          ...notification,
+          id: `budget_warning_${id}`,
           title: "Bütçe Uyarısı",
-          message: `"${budget.categoryLabel}" kategorisinde bütçenin %${percentUsed.toFixed(0)}'ını kullandınız. Kalan: ₺${(budget.limitAmount - spent).toFixed(2)}`,
+          message: `"${categoryLabel}" kategorisinde ${periodLabel} bütçenin %${percentUsed.toFixed(0)}'ını kullandınız. Kalan: ₺${remaining.toFixed(2)}`,
           icon: "🟠",
           priority: "high",
-          createdAt: new Date(),
-          actionUrl: "/budgets",
-          data: { budgetId: budget.id, spent, limit: budget.limitAmount },
         });
       } else if (percentUsed >= 75) {
         notifications.push({
-          id: `budget_info_${budget.id}`,
-          type: "budget",
+          ...notification,
+          id: `budget_info_${id}`,
           title: "Bütçe Bilgisi",
-          message: `"${budget.categoryLabel}" kategorisinde bütçenin %${percentUsed.toFixed(0)}'ını kullandınız.`,
+          message: `"${categoryLabel}" kategorisinde ${periodLabel} bütçenin %${percentUsed.toFixed(0)}'ını kullandınız.`,
           icon: "🟡",
           priority: "medium",
-          createdAt: new Date(),
-          actionUrl: "/budgets",
-          data: { budgetId: budget.id, spent, limit: budget.limitAmount },
         });
       }
     }

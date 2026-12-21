@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import * as nodemailer from "nodemailer";
+import validator from "validator";
 
 export interface EmailOptions {
   to: string;
@@ -69,8 +70,8 @@ export class EmailService {
 
   async sendBudgetAlert(
     email: string,
-    category: string,
-    percentage: number
+    title: string,
+    message: string
   ): Promise<boolean> {
     const html = `
       <!DOCTYPE html>
@@ -84,8 +85,8 @@ export class EmailService {
       </head>
       <body>
         <div class="alert">
-          <div class="header">⚠️ Bütçe Uyarısı</div>
-          <p><strong>${category}</strong> kategorisinde bütçenizin <strong>%${percentage}</strong>'ini kullandınız.</p>
+          <div class="header">⚠️ ${validator.escape(title)}</div>
+          <p>${validator.escape(message)}</p>
           <p>Harcamalarınızı kontrol etmek için uygulamaya giriş yapın.</p>
         </div>
         <p style="color: #666; font-size: 12px; margin-top: 20px;">
@@ -97,8 +98,9 @@ export class EmailService {
 
     return this.sendEmail({
       to: email,
-      subject: `⚠️ Bütçe Uyarısı: ${category}`,
+      subject: `⚠️ ${title}`,
       html,
+      text: message,
     });
   }
 

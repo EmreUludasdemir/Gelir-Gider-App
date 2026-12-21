@@ -260,12 +260,7 @@ export class NotificationSchedulerService implements OnModuleInit {
 
             // Send email for exceeded budgets
             if (alert.priority === "urgent") {
-              const data = alert.data as { spent: number; limit: number };
-              await this.emailService.sendBudgetAlert(
-                user.email,
-                alert.title,
-                Math.round((data.spent / data.limit) * 100)
-              );
+              await this.emailService.sendBudgetAlert(user.email, alert.title, alert.message);
               emailsSent++;
             }
           }
