@@ -7,9 +7,10 @@ import { PushNotificationService } from "./push-notification.service";
 import { NotificationSchedulerService } from "./notification-scheduler.service";
 import { NotificationsController } from "./notifications.controller";
 import { PrismaModule } from "../../prisma.module";
+import { BudgetsModule } from "../budgets/budgets.module";
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, BudgetsModule],
   controllers: [NotificationsController],
   providers: [
     EmailService,
