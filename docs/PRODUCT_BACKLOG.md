@@ -103,6 +103,7 @@ Each item includes:
 - Budget and subscription sections can load and recover independently while the cash-flow summary remains available. The dedicated Budgets page offers retry and identifies cached results after a failed refresh.
 - The dashboard treats zero-limit budget categories with spending as over their limit and shows the monetary amount. The dedicated Budgets page applies the same rule to category cards, filters, and alerts.
 - Budget status uses the configured calendar week, month, or year for each category. Budget totals use the matching period, and the dashboard usage indicator reflects monthly budgets. The analytics action feed uses the same period-specific spending for budget alerts. Smart notifications, push alerts, and their budget emails also use this calculation.
+- Scheduled push and email budget alerts are deduplicated independently for each budget, period, and severity. A new period or escalation can trigger a new alert.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`

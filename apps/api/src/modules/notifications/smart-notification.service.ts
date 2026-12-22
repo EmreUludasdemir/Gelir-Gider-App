@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { PrismaService } from "../../prisma.service";
+import { getBudgetPeriods, normalizeBudgetPeriod } from "../budgets/budget-period";
 import { BudgetsService } from "../budgets/budgets.service";
 
 export interface SmartNotification {
@@ -21,6 +22,10 @@ export interface SmartNotification {
   createdAt: Date;
   actionUrl?: string;
   data?: Record<string, unknown>;
+}
+
+interface BudgetAlert extends SmartNotification {
+  period: { name: ReturnType<typeof normalizeBudgetPeriod>; startsAt: Date; endsAt: Date };
 }
 
 export interface NotificationPreferences {
@@ -304,14 +309,23 @@ export class SmartNotificationService {
   }
 
   async getBudgetAlerts(userId: string): Promise<SmartNotification[]> {
+    const alerts = await this.getBudgetAlertsForDelivery(userId);
+    return alerts.map(({ period: _period, ...notification }) => notification);
+  }
+
+  async getBudgetAlertsForDelivery(userId: string): Promise<BudgetAlert[]> {
     const now = new Date();
     const budgets = await this.budgetsService.getBudgetStatus(userId, { now, fresh: true });
-    const notifications: SmartNotification[] = [];
+    const periods = getBudgetPeriods(now);
+    const notifications: BudgetAlert[] = [];
 
     for (const budget of budgets) {
       const { id, categoryLabel, spent, limitAmount, isOverBudget, remaining } = budget;
-      const periodLabel = budget.period === "weekly" ? "haftalık" : budget.period === "yearly" ? "yıllık" : "aylık";
+      const period = normalizeBudgetPeriod(budget.period);
+      const periodLabel = period === "weekly" ? "haftalık" : period === "yearly" ? "yıllık" : "aylık";
+      const { gte, lt } = periods[period];
       const notification = {
+        period: { name: period, startsAt: gte, endsAt: lt },
         type: "budget" as const,
         createdAt: now,
         actionUrl: "/budgets",

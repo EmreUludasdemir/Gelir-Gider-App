@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PrismaService } from "../../prisma.service";
+import { RedisService } from "../../redis.service";
 import { EmailService, WeeklyReportData } from "./email.service";
 import { PushNotificationService, PushPayload } from "./push-notification.service";
 import { SmartNotificationService, SmartNotification } from "./smart-notification.service";
@@ -19,7 +21,8 @@ export class NotificationSchedulerService implements OnModuleInit {
     private prisma: PrismaService,
     private emailService: EmailService,
     private pushService: PushNotificationService,
-    private smartNotificationService: SmartNotificationService
+    private smartNotificationService: SmartNotificationService,
+    private readonly redis: RedisService,
   ) {}
 
   onModuleInit() {
@@ -245,27 +248,25 @@ export class NotificationSchedulerService implements OnModuleInit {
 
       for (const user of users) {
         try {
-          const budgetAlerts = await this.smartNotificationService.getBudgetAlerts(user.id);
+          const budgetAlerts = await this.smartNotificationService.getBudgetAlertsForDelivery(user.id);
 
-          // Only send notifications for exceeded or near-limit budgets
-          const criticalAlerts = budgetAlerts.filter(
-            (a) => a.priority === "urgent" || a.priority === "high"
-          );
+          for (const alert of budgetAlerts) {
+            if (alert.priority !== "urgent" && alert.priority !== "high") continue;
 
-          for (const alert of criticalAlerts) {
-            // Send push notification
-            const pushPayload = this.notificationToPush(alert);
-            const sent = await this.pushService.sendToUser(user.id, pushPayload);
-            pushSent += sent;
+            const { name, startsAt, endsAt } = alert.period;
+            const key = `scheduled-budget-alert:${user.id}:${alert.id}:${name}:${startsAt.toISOString()}`;
+            pushSent += await this.deliverBudgetAlert(`${key}:push`, endsAt, () =>
+              this.pushService.sendToUser(user.id, this.notificationToPush(alert))
+            );
 
-            // Send email for exceeded budgets
             if (alert.priority === "urgent") {
-              await this.emailService.sendBudgetAlert(user.email, alert.title, alert.message);
-              emailsSent++;
+              emailsSent += await this.deliverBudgetAlert(`${key}:email`, endsAt, async () =>
+                (await this.emailService.sendBudgetAlert(user.email, alert.title, alert.message)) ? 1 : 0
+              );
             }
           }
         } catch (error) {
-          this.logger.error(`Failed to check budget alerts for ${user.email}`, error);
+          this.logger.error("Failed to check scheduled budget alerts", error);
         }
       }
 
@@ -275,6 +276,28 @@ export class NotificationSchedulerService implements OnModuleInit {
       );
     } catch (error) {
       this.logger.error("Budget alert job failed", error);
+    }
+  }
+
+  private async deliverBudgetAlert(
+    key: string,
+    expiresAt: Date,
+    send: () => Promise<number>,
+  ): Promise<number> {
+    if (expiresAt.getTime() <= Date.now()) return 0;
+
+    const claim = randomUUID();
+    try {
+      const reserved = await this.redis.setIfAbsentUntil(key, claim, expiresAt);
+      if (!reserved || expiresAt.getTime() <= Date.now()) return 0;
+
+      const sent = await send();
+      if (sent === 0) await this.redis.deleteIfValueMatches(key, claim);
+      return sent;
+    } catch {
+      // Keep the claim if delivery may already have occurred.
+      this.logger.warn("Scheduled budget alert delivery could not be confirmed");
+      return 0;
     }
   }
 
