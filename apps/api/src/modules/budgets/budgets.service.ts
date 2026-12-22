@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ConflictException, Inject } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { RedisService } from '../../redis.service';
+import { getBudgetPeriods, normalizeBudgetPeriod } from './budget-period';
 import { CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
 import { CacheService, CachePrefix, CacheTTL } from '../../shared/cache';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
@@ -109,18 +110,9 @@ export class BudgetsService {
   }
 
   async getBudgetStatus(userId: string, { now = new Date(), fresh = false } = {}) {
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const monday = now.getDate() - ((now.getDay() + 6) % 7);
-    const weekStart = new Date(year, month, monday);
-    const monthStart = new Date(year, month, 1);
-    const periods = {
-      weekly: { gte: weekStart, lt: new Date(year, month, monday + 7) },
-      monthly: { gte: monthStart, lt: new Date(year, month + 1, 1) },
-      yearly: { gte: new Date(year, 0, 1), lt: new Date(year + 1, 0, 1) },
-    };
+    const periods = getBudgetPeriods(now);
     const cacheKey = this.cache.buildKey(
-      CachePrefix.BUDGET, userId, 'status', weekStart.toISOString(), monthStart.toISOString(),
+      CachePrefix.BUDGET, userId, 'status', periods.weekly.gte.toISOString(), periods.monthly.gte.toISOString(),
     );
 
     const calculateStatus = async () => {
@@ -131,7 +123,7 @@ export class BudgetsService {
         yearly: [],
       };
       for (const budget of budgets) {
-        const period = budget.period === 'weekly' || budget.period === 'yearly' ? budget.period : 'monthly';
+        const period = normalizeBudgetPeriod(budget.period);
         budgetsByPeriod[period].push(budget);
       }
 

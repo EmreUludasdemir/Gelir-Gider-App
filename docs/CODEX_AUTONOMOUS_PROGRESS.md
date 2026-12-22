@@ -209,3 +209,11 @@
 - [Monzo's budget target guide](https://monzo.com/blog/2017/03/31/budget-targets) documents an alert when spending exceeds the target. The two existing near-limit thresholds continue to apply.
 - Verification passed for 523 API unit tests and the TypeScript build. API lint reported two existing uploads warnings. Tests cover each period, exact and zero limits, and the email payload with a mocked transport.
 - Next priority is to prevent repeated scheduled alerts for the same budget period and severity. The scheduler currently sends every qualifying alert on each check.
+
+## 2026-12-22 — Deduplicate scheduled budget alerts (BG-005)
+
+- Continued from [draft PR #37](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/37), which passed [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50697987082) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50697987208). Reviewed the product documents and confirmed the default branch from GitHub metadata.
+- Scheduled alerts reserve delivery separately for each budget, period, severity, and channel. The reservation expires at the same calendar boundary used to calculate spending. An explicit zero-delivery result releases only that channel for retry. [Monzo's budget target guide](https://monzo.com/blog/2017/03/31/budget-targets) informed the decision to keep limit breaches distinct from warnings. [Redis SET](https://redis.io/docs/latest/commands/set/) provides an atomic reservation with an absolute expiration.
+- Verification passed for 528 API unit tests and the TypeScript build. API lint reported two existing uploads warnings. Five new scheduler tests cover overlapping checks, severity escalation, week rollover, independent channel retries, and Redis unavailability. Delivery providers and Redis were mocked in these tests.
+- Scheduled delivery pauses when Redis cannot reserve the alert. Redis eviction or data loss can permit a repeat, and an interrupted delivery with an unknown outcome keeps its reservation until the period ends.
+- Next priority is to persist notification preferences. They currently live in memory, so a restart or a second server instance can ignore a user's opt-out.

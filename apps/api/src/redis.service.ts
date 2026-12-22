@@ -63,6 +63,19 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async setIfAbsentUntil(key: string, value: string, expiresAt: Date): Promise<boolean> {
+    return (await this.client.set(key, value, "PXAT", expiresAt.getTime(), "NX")) === "OK";
+  }
+
+  async deleteIfValueMatches(key: string, value: string): Promise<void> {
+    await this.client.eval(
+      "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0",
+      1,
+      key,
+      value,
+    );
+  }
+
   /**
    * Delete a key from cache
    */
