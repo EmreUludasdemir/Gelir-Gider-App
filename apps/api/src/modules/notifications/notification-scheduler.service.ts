@@ -5,7 +5,7 @@ import { PrismaService } from "../../prisma.service";
 import { RedisService } from "../../redis.service";
 import { EmailService, WeeklyReportData } from "./email.service";
 import { PushNotificationService, PushPayload } from "./push-notification.service";
-import { SmartNotificationService, SmartNotification } from "./smart-notification.service";
+import { SmartNotificationService, SmartNotification, NotificationPreference } from "./smart-notification.service";
 
 interface UserWithPreferences {
   id: string;
@@ -29,31 +29,18 @@ export class NotificationSchedulerService implements OnModuleInit {
     this.logger.log("Notification Scheduler initialized");
   }
 
-  /**
-   * Get users with specific notification preference enabled
-   */
   private async getUsersWithPreference(
-    preference: "weeklyDigest" | "monthlyDigest" | "billReminders" | "budgetAlerts"
+    preference: NotificationPreference,
   ): Promise<UserWithPreferences[]> {
-    // Get all users - in production, filter by preferences stored in database
-    const users = await this.prisma.user.findMany({
-      select: {
-        id: true,
-        email: true,
-        name: true,
+    return this.prisma.user.findMany({
+      where: {
+        OR: [
+          { preferences: { is: null } },
+          { preferences: { is: { [preference]: true } } },
+        ],
       },
+      select: { id: true, email: true, name: true },
     });
-
-    // Filter users based on their preferences
-    const usersWithPrefs: UserWithPreferences[] = [];
-    for (const user of users) {
-      const prefs = await this.smartNotificationService.getPreferences(user.id);
-      if (prefs[preference]) {
-        usersWithPrefs.push(user);
-      }
-    }
-
-    return usersWithPrefs;
   }
 
   /**
@@ -310,16 +297,11 @@ export class NotificationSchedulerService implements OnModuleInit {
     const startTime = Date.now();
 
     try {
-      const users = await this.prisma.user.findMany({
-        select: { id: true, email: true, name: true },
-      });
-
+      const users = await this.getUsersWithPreference("unusualSpendingAlerts");
       let pushSent = 0;
 
       for (const user of users) {
         try {
-          const prefs = await this.smartNotificationService.getPreferences(user.id);
-          if (!prefs.unusualSpendingAlerts) continue;
 
           const anomalies = await this.smartNotificationService.detectAnomalies(user.id);
 
@@ -429,25 +411,30 @@ export class NotificationSchedulerService implements OnModuleInit {
     let bills = 0;
     let budgets = 0;
 
-    // Check anomalies
-    const anomalyNotifs = await this.smartNotificationService.detectAnomalies(userId);
-    for (const notif of anomalyNotifs) {
-      const sent = await this.pushService.sendToUser(userId, this.notificationToPush(notif));
-      anomalies += sent;
+    const prefs = await this.smartNotificationService.getPreferences(userId);
+
+    if (prefs.unusualSpendingAlerts) {
+      const anomalyNotifs = await this.smartNotificationService.detectAnomalies(userId);
+      for (const notif of anomalyNotifs) {
+        const sent = await this.pushService.sendToUser(userId, this.notificationToPush(notif));
+        anomalies += sent;
+      }
     }
 
-    // Check bills
-    const billNotifs = await this.smartNotificationService.getBillReminders(userId);
-    for (const notif of billNotifs) {
-      const sent = await this.pushService.sendToUser(userId, this.notificationToPush(notif));
-      bills += sent;
+    if (prefs.billReminders) {
+      const billNotifs = await this.smartNotificationService.getBillReminders(userId);
+      for (const notif of billNotifs) {
+        const sent = await this.pushService.sendToUser(userId, this.notificationToPush(notif));
+        bills += sent;
+      }
     }
 
-    // Check budgets
-    const budgetNotifs = await this.smartNotificationService.getBudgetAlerts(userId);
-    for (const notif of budgetNotifs) {
-      const sent = await this.pushService.sendToUser(userId, this.notificationToPush(notif));
-      budgets += sent;
+    if (prefs.budgetAlerts) {
+      const budgetNotifs = await this.smartNotificationService.getBudgetAlerts(userId);
+      for (const notif of budgetNotifs) {
+        const sent = await this.pushService.sendToUser(userId, this.notificationToPush(notif));
+        budgets += sent;
+      }
     }
 
     return { anomalies, bills, budgets };

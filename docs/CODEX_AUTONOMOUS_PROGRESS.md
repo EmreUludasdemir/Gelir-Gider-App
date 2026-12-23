@@ -217,3 +217,11 @@
 - Verification passed for 528 API unit tests and the TypeScript build. API lint reported two existing uploads warnings. Five new scheduler tests cover overlapping checks, severity escalation, week rollover, independent channel retries, and Redis unavailability. Delivery providers and Redis were mocked in these tests.
 - Scheduled delivery pauses when Redis cannot reserve the alert. Redis eviction or data loss can permit a repeat, and an interrupted delivery with an unknown outcome keeps its reservation until the period ends.
 - Next priority is to persist notification preferences. They currently live in memory, so a restart or a second server instance can ignore a user's opt-out.
+
+## 2026-12-23 — Persist smart notification preferences (BG-005)
+
+- Continued from [draft PR #38](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/38) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50932237829) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/50932237679) runs passed. Reviewed the README, roadmap, backlog, and GitHub repository metadata.
+- The notification preferences API now saves per-account settings in PostgreSQL. Partial updates preserve omitted settings. Budget alerts reuse the existing account flag. A single preference-filtered query selects users for each scheduled job, and manual delivery checks also respect stored opt-outs.
+- [Monzo's notification settings guide](https://monzo.com/help/app-help/changing-notifications) demonstrates controls per notification type. This iteration provides durable backend settings for those controls. The migration keeps the existing smart defaults. Values held only in a prior server process's memory cannot be migrated.
+- Local verification passed for 536 API unit tests, 18 API E2E tests with a mock database, the TypeScript build, and Prisma schema validation. API lint reported two existing uploads warnings.
+- Next priority is exposing all five notification controls in web settings, with loading and save-error feedback.

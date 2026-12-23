@@ -13,6 +13,8 @@ describe("Scheduled budget alerts", () => {
   let sendToUser: jest.Mock;
   let sendBudgetAlert: jest.Mock;
   let getBudgetStatus: jest.Mock;
+  let findUsers: jest.Mock;
+  let findPreferences: jest.Mock;
   let setIfAbsentUntil: jest.Mock;
   let deleteIfValueMatches: jest.Mock;
 
@@ -31,8 +33,11 @@ describe("Scheduled budget alerts", () => {
     jest.spyOn(Logger.prototype, "log").mockImplementation();
     jest.spyOn(Logger.prototype, "warn").mockImplementation();
 
+    findUsers = jest.fn().mockResolvedValue([user]);
+    findPreferences = jest.fn();
     const prisma = {
-      user: { findMany: jest.fn().mockResolvedValue([user]) },
+      user: { findMany: findUsers, findUnique: jest.fn().mockResolvedValue(user) },
+      userPreference: { findUnique: findPreferences },
     } as unknown as PrismaService;
     getBudgetStatus = jest.fn().mockResolvedValue([budget(110)]);
     const smartNotifications = new SmartNotificationService(
@@ -63,6 +68,33 @@ describe("Scheduled budget alerts", () => {
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it("queries only eligible users, including those without a preferences row", async () => {
+    findUsers.mockResolvedValueOnce([]);
+    await scheduler.checkBudgetAlerts();
+
+    expect(findUsers).toHaveBeenCalledWith(expect.objectContaining({
+      where: { OR: [
+        { preferences: { is: null } },
+        { preferences: { is: { budgetAlerts: true } } },
+      ] },
+    }));
+    expect(getBudgetStatus).not.toHaveBeenCalled();
+    expect(sendToUser).not.toHaveBeenCalled();
+    expect(sendBudgetAlert).not.toHaveBeenCalled();
+  });
+
+  it("honors stored opt-outs for manually triggered deliveries", async () => {
+    findPreferences.mockResolvedValueOnce({
+      unusualSpendingAlerts: false, billReminders: false, budgetAlerts: false,
+    });
+
+    await expect(scheduler.triggerAllChecks(user.id)).resolves.toEqual({
+      anomalies: 0, bills: 0, budgets: 0,
+    });
+    expect(getBudgetStatus).not.toHaveBeenCalled();
+    expect(sendToUser).not.toHaveBeenCalled();
   });
 
   it("claims deliveries once even when scheduled checks overlap", async () => {
