@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma.service";
 import { getBudgetPeriods, normalizeBudgetPeriod } from "../budgets/budget-period";
 import { BudgetsService } from "../budgets/budgets.service";
@@ -28,21 +28,18 @@ interface BudgetAlert extends SmartNotification {
   period: { name: ReturnType<typeof normalizeBudgetPeriod>; startsAt: Date; endsAt: Date };
 }
 
-export interface NotificationPreferences {
-  userId: string;
-  unusualSpendingAlerts: boolean;
-  billReminders: boolean;
-  budgetAlerts: boolean;
-  weeklyDigest: boolean;
-  monthlyDigest: boolean;
-  email?: string;
-}
+const notificationPreferencesSelect = {
+  unusualSpendingAlerts: true,
+  billReminders: true,
+  budgetAlerts: true,
+  weeklyDigest: true,
+  monthlyDigest: true,
+} as const;
+
+export type NotificationPreference = keyof typeof notificationPreferencesSelect;
 
 @Injectable()
 export class SmartNotificationService {
-  private readonly logger = new Logger(SmartNotificationService.name);
-  private preferences: Map<string, NotificationPreferences> = new Map();
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly budgetsService: BudgetsService,
@@ -469,23 +466,27 @@ export class SmartNotificationService {
     };
   }
 
-  // Set notification preferences
-  async setPreferences(prefs: NotificationPreferences): Promise<{ success: boolean }> {
-    this.preferences.set(prefs.userId, prefs);
-    this.logger.log(`Updated preferences for user ${prefs.userId}`);
+  async setPreferences(
+    userId: string,
+    prefs: Partial<Record<NotificationPreference, boolean>>,
+  ): Promise<{ success: boolean }> {
+    if (Object.values(prefs).some((value) => value !== undefined)) {
+      await this.prisma.userPreference.upsert({
+        where: { userId },
+        update: prefs,
+        create: { ...prefs, userId },
+        select: { id: true },
+      });
+    }
     return { success: true };
   }
 
-  // Get notification preferences
-  async getPreferences(userId: string): Promise<NotificationPreferences> {
-    return this.preferences.get(userId) || {
-      userId,
-      unusualSpendingAlerts: true,
-      billReminders: true,
-      budgetAlerts: true,
-      weeklyDigest: true,
-      monthlyDigest: true,
-    };
+  async getPreferences(userId: string) {
+    const prefs = await this.prisma.userPreference.findUnique({
+      where: { userId },
+      select: notificationPreferencesSelect,
+    });
+    return { userId, ...(prefs ?? notificationPreferencesSelect) };
   }
 
   // Get all smart notifications including new types

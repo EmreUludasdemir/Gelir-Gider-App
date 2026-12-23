@@ -205,6 +205,11 @@ model UserPreference {
   weeklyReport       Boolean @default(false)
   telegramAlerts     Boolean @default(false)
 
+  unusualSpendingAlerts Boolean @default(true)
+  billReminders         Boolean @default(true)
+  weeklyDigest          Boolean @default(true)
+  monthlyDigest         Boolean @default(true)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

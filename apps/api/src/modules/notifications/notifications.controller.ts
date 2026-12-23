@@ -2,12 +2,12 @@ import { Controller, Get, Post, Delete, Body, Res, UseGuards } from "@nestjs/com
 import { Response } from "express";
 import { CalendarService } from "./calendar.service";
 import { TelegramService } from "./telegram.service";
-import { SmartNotificationService, NotificationPreferences } from "./smart-notification.service";
+import { SmartNotificationService } from "./smart-notification.service";
 import { PushNotificationService } from "./push-notification.service";
 import { NotificationSchedulerService } from "./notification-scheduler.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { User } from "../auth/user.decorator";
-import { TelegramWebhookDto } from "./dto/notification.dto";
+import { TelegramWebhookDto, UpdateSmartNotificationPreferencesDto } from "./dto/notification.dto";
 
 @Controller("notifications")
 export class NotificationsController {
@@ -193,12 +193,9 @@ export class NotificationsController {
   @UseGuards(JwtAuthGuard)
   async setPreferences(
     @User("id") userId: string,
-    @Body() body: Omit<NotificationPreferences, "userId">
+    @Body() body: UpdateSmartNotificationPreferencesDto
   ) {
-    return this.smartNotificationService.setPreferences({
-      ...body,
-      userId,
-    });
+    return this.smartNotificationService.setPreferences(userId, body);
   }
 
   // Push Notification Endpoints

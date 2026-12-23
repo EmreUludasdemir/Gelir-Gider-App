@@ -3,10 +3,12 @@ import {
   IsNumber,
   IsOptional,
   IsBoolean,
+  ValidateIf,
   Min,
   Max,
   Length,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export type NotificationType =
   | 'budget_alert'
@@ -68,6 +70,34 @@ export class NotificationPreferencesDto {
   @Min(1)
   @Max(7)
   reminderDaysBefore?: number;
+}
+
+export class UpdateSmartNotificationPreferencesDto {
+  // Preserve raw values so the global transform cannot turn "false" into true.
+  @Type(() => Object)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  unusualSpendingAlerts?: boolean;
+
+  @Type(() => Object)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  billReminders?: boolean;
+
+  @Type(() => Object)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  budgetAlerts?: boolean;
+
+  @Type(() => Object)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  weeklyDigest?: boolean;
+
+  @Type(() => Object)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  monthlyDigest?: boolean;
 }
 
 export class TelegramWebhookDto {
