@@ -1,6 +1,7 @@
 ﻿'use client';
 
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { NotificationSettings } from './NotificationSettings';
 import { X, Settings, Globe, DollarSign, Moon, Sun, Monitor } from 'lucide-react';
 import { usePreferences } from '@/lib/PreferencesContext';
 import { useTranslation } from '@/lib/translations';
@@ -22,28 +23,51 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   } = usePreferences();
   const { t } = useTranslation(language);
 
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!isOpen || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-        onClick={onClose}
-      />
+  const close = () => {
+    if (saving) return;
+    dialog.current?.close();
+    onClose();
+  };
 
-      {/* Modal */}
-      <div className="relative bg-card rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl bg-card text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <div>
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-border dark:border-gray-700">
           <div className="flex items-center gap-2">
             <Settings className="w-5 h-5 text-muted-foreground" />
-            <h2 className="text-lg font-semibold text-foreground">
+            <h2 id={titleId} className="text-lg font-semibold text-foreground">
               {t('settings')}
             </h2>
           </div>
           <button
-            onClick={onClose}
+            onClick={close}
+            disabled={saving}
+            aria-label={language === 'tr' ? 'Ayarları kapat' : 'Close settings'}
             className="p-2 hover:bg-muted dark:hover:bg-gray-700 rounded-lg transition-colors"
           >
             <X className="w-5 h-5 text-muted-foreground" />
@@ -147,19 +171,9 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
               </button>
             </div>
           </div>
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 bg-muted/40 dark:bg-gray-900 border-t border-border dark:border-gray-700">
-          <p className="text-xs text-muted-foreground text-center">
-            {language === 'tr'
-              ? 'Tercihleriniz otomatik olarak kaydedilir.'
-              : 'Your preferences are saved automatically.'}
-          </p>
+          <NotificationSettings language={language} saving={saving} setSaving={setSaving} />
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
-
-

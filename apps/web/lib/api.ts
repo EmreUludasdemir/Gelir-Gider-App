@@ -1138,3 +1138,23 @@ export const getPreferences = () => fetchApi<UserPreferences>('/preferences');
 export const updatePreferences = (data: Partial<UserPreferences>) =>
   fetchApi<UserPreferences>('/preferences', { method: 'PATCH', body: JSON.stringify(data) });
 
+export interface SmartNotificationPreferences {
+  unusualSpendingAlerts: boolean;
+  billReminders: boolean;
+  budgetAlerts: boolean;
+  weeklyDigest: boolean;
+  monthlyDigest: boolean;
+}
+
+export const getSmartNotificationPreferences = (signal: AbortSignal) =>
+  fetchApi<SmartNotificationPreferences>('/notifications/preferences', { signal });
+
+export const updateSmartNotificationPreferences = (
+  data: Partial<SmartNotificationPreferences>,
+  signal: AbortSignal,
+) =>
+  fetchApi<{ success: boolean }>('/notifications/preferences', {
+    signal,
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
