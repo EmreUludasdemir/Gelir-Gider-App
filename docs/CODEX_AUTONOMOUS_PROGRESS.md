@@ -225,3 +225,11 @@
 - [Monzo's notification settings guide](https://monzo.com/help/app-help/changing-notifications) demonstrates controls per notification type. This iteration provides durable backend settings for those controls. The migration keeps the existing smart defaults. Values held only in a prior server process's memory cannot be migrated.
 - Local verification passed for 536 API unit tests, 18 API E2E tests with a mock database, the TypeScript build, and Prisma schema validation. API lint reported two existing uploads warnings.
 - Next priority is exposing all five notification controls in web settings, with loading and save-error feedback.
+
+## 2026-12-24 — Expose smart notification preferences in web settings (BG-005)
+
+- Continued from [draft PR #39](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/39) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/51204044310) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/51204044297) checks passed. Reviewed the README, roadmap, backlog, open pull requests, and default-branch metadata.
+- Web settings now load and save five account notification preferences. A save sends only changed flags. Failed loads offer retry, failed saves keep edits, and the settings dialog supports keyboard navigation and small-screen scrolling.
+- Reviewed [Monzo's notification settings](https://monzo.com/help/app-help/changing-notifications) for per-type controls and [W3C form feedback guidance](https://www.w3.org/WAI/tutorials/forms/notifications/) for status and error announcements.
+- Local verification passed for 45 web unit tests, lint, and the production build with TypeScript. The new Playwright scenario covers 320 px, keyboard input, load and save retries, and saved values when reopening. The local Chromium launcher lacked its binary, so browser verification relies on the hosted workflow.
+- Next priority is wiring the header bell to the smart notifications feed and replacing its static unread indicator with a data-backed state.
