@@ -105,6 +105,7 @@ Each item includes:
 - Budget status uses the configured calendar week, month, or year for each category. Budget totals use the matching period, and the dashboard usage indicator reflects monthly budgets. The analytics action feed uses the same period-specific spending for budget alerts. Smart notifications, push alerts, and their budget emails also use this calculation.
 - Scheduled push and email budget alerts are deduplicated independently for each budget, period, and severity. A new period or escalation can trigger a new alert.
 - Smart notification preferences persist per account. Scheduled jobs and manually triggered deliveries respect stored opt-outs. Web settings expose all five notification types with partial saves and retry feedback.
+- The mobile header and desktop sidebar show current smart notifications on demand. The panel provides keyboard dismissal, retry, and links to available dashboard pages.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`

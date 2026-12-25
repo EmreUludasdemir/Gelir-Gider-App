@@ -1158,3 +1158,15 @@ export const updateSmartNotificationPreferences = (
     method: 'POST',
     body: JSON.stringify(data),
   });
+
+export interface SmartNotification {
+  id: string;
+  title: string;
+  message: string;
+  icon: string;
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  actionUrl?: string;
+}
+
+export const getSmartNotifications = (signal: AbortSignal) =>
+  fetchApi<SmartNotification[]>('/notifications/smart', { signal, cache: 'no-store' });
