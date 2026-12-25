@@ -233,3 +233,11 @@
 - Reviewed [Monzo's notification settings](https://monzo.com/help/app-help/changing-notifications) for per-type controls and [W3C form feedback guidance](https://www.w3.org/WAI/tutorials/forms/notifications/) for status and error announcements.
 - Local verification passed for 45 web unit tests, lint, and the production build with TypeScript. The new Playwright scenario covers 320 px, keyboard input, load and save retries, and saved values when reopening. The local Chromium launcher lacked its binary, so browser verification relies on the hosted workflow.
 - Next priority is wiring the header bell to the smart notifications feed and replacing its static unread indicator with a data-backed state.
+
+## 2026-12-25 — Connect the dashboard bell to smart notifications (BG-005)
+
+- Continued from [draft PR #40](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/40) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/51468745569) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/51468745555) checks passed. Reviewed the README, roadmap, backlog, and open PRs.
+- The mobile header and desktop sidebar open the same notification panel. It fetches current entries from the authenticated API on demand and supports loading, empty, and retry states. Supported actions link to existing dashboard routes. The hard-coded unread indicator was removed because the API does not track read status.
+- Reviewed [Monzo's notification categories](https://monzo.com/ie/help/using-monzo/help-notifications) and the [W3C modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) for keyboard dismissal and focus restoration.
+- Local verification passed for 45 web unit tests, lint, and the production build with TypeScript. Hosted Playwright covers mobile keyboard navigation and request recovery, plus desktop access and related-page navigation. The local Chromium launcher lacks its browser binary.
+- Next priority is linking bill reminders to a working bill view. The API sends a bill destination that has no corresponding web page.

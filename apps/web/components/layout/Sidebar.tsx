@@ -14,7 +14,6 @@ import {
   Users,
   Settings,
   LogOut,
-  Bell,
   Moon,
   Sun,
   ShieldCheck,
@@ -24,6 +23,7 @@ import { usePreferences } from '@/lib/PreferencesContext'
 import { useTranslation } from '@/lib/translations'
 import { useAuth } from '@/components/auth-provider'
 import { cn } from '@/lib/utils'
+import { NotificationBell } from './NotificationBell'
 import { SettingsModal } from '@/components/ui/SettingsModal'
 
 export function Sidebar() {
@@ -137,6 +137,7 @@ export function Sidebar() {
             >
               <Settings className="w-5 h-5" />
             </button>
+            <NotificationBell language={language} />
           </div>
 
           {/* User Profile Card */}

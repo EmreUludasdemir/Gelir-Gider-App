@@ -8,7 +8,6 @@ import {
   LogOut,
   Menu,
   X,
-  Bell,
   Moon,
   Sun,
   LayoutDashboard,
@@ -20,6 +19,7 @@ import {
   Copy,
   Users,
 } from 'lucide-react'
+import { NotificationBell } from './NotificationBell'
 import { SettingsModal } from '@/components/ui/SettingsModal'
 import { usePreferences } from '@/lib/PreferencesContext'
 import { useTranslation } from '@/lib/translations'
@@ -138,15 +138,7 @@ export function Header() {
                 </span>
               </div>
 
-              <button 
-                className="relative p-2.5 rounded-xl hover:bg-muted transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center" 
-                aria-label="Bildirimler"
-                title="Bildirimler"
-              >
-                <Bell className="w-5 h-5 text-muted-foreground" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full" aria-hidden="true" />
-                <span className="sr-only">3 yeni bildirim</span>
-              </button>
+              <NotificationBell language={language} />
 
               <button
                 onClick={toggleDarkMode}
