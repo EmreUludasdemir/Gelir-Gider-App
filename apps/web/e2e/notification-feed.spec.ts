@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { mockAppRoutes, seedAuthenticatedSession } from './helpers'
+import { defaultUpcomingBills, mockAppRoutes, seedAuthenticatedSession } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await seedAuthenticatedSession(page)
@@ -44,13 +44,19 @@ test('shows real feed items from the desktop sidebar and links to supported page
       icon: '📅', priority: 'high', actionUrl: '/bills',
     },
   ] }))
+  await page.route(/\/bills\?page=1$/, (route) => route.fulfill({ json: {
+    data: defaultUpcomingBills,
+    meta: { page: 1, totalPages: 1 },
+  } }))
   await page.goto('/dashboard')
   await page.getByRole('button', { name: 'Bildirimler', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Bildirimler' })
   await expect(dialog.getByRole('listitem')).toHaveCount(2)
   await expect(dialog.getByText('Market bütçenizin %90’ı kullanıldı.')).toBeVisible()
-  await expect(dialog.getByRole('link')).toHaveCount(1)
-  await dialog.getByRole('link', { name: 'İlgili sayfayı aç · Bütçe uyarısı' }).click()
-  await expect(page).toHaveURL(/\/dashboard\/budgets$/)
+  await expect(dialog.getByRole('link', { name: 'İlgili sayfayı aç · Bütçe uyarısı' }))
+    .toHaveAttribute('href', '/dashboard/budgets')
+  await dialog.getByRole('link', { name: 'İlgili sayfayı aç · Fatura hatırlatıcısı' }).click()
+  await expect(page).toHaveURL(/\/dashboard\/bills$/)
+  await expect(page.getByRole('heading', { name: 'Elektrik Faturasi' })).toBeVisible()
   await expect(dialog).toBeHidden()
 })

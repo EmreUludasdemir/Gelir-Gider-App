@@ -241,3 +241,11 @@
 - Reviewed [Monzo's notification categories](https://monzo.com/ie/help/using-monzo/help-notifications) and the [W3C modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) for keyboard dismissal and focus restoration.
 - Local verification passed for 45 web unit tests, lint, and the production build with TypeScript. Hosted Playwright covers mobile keyboard navigation and request recovery, plus desktop access and related-page navigation. The local Chromium launcher lacks its browser binary.
 - Next priority is linking bill reminders to a working bill view. The API sends a bill destination that has no corresponding web page.
+
+## 2026-12-26 — Add a web destination for bill reminders (BG-005)
+
+- Continued from [draft PR #41](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/41) after [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/51691102493) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/51691102251) passed. Reviewed the README, roadmap, backlog, open PRs, and authenticated bills API.
+- Added a read-only Bills page with due dates, original currencies, payment status filters, pagination, and load retry. The mobile header, desktop sidebar, and smart bill reminders link to it. Dates display in UTC to preserve the date of date-only values stored at UTC midnight.
+- Reviewed [Copilot's dashboard guide](https://help.copilot.money/en/articles/6045480-dashboard-tab-overview) and [YNAB's scheduled transactions guide](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true) for visibility of upcoming payments and due dates.
+- The production web build with TypeScript, lint, and 45 web unit tests passed locally. Browser scenarios cover reminder navigation, filters, pagination, and recovery from failed loads at 320 px. The local Chromium binary is unavailable, so these scenarios run in hosted Playwright.
+- Next priority is opening the individual bill from its reminder. Current links open the list, and bill editing remains outside this iteration.
