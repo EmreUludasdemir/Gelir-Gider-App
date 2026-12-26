@@ -8,6 +8,7 @@ import type { Language } from '@/lib/types'
 
 const actionLinks = new Map([
   ['/budgets', '/dashboard/budgets'],
+  ['/bills', '/dashboard/bills'],
   ['/goals', '/dashboard/goals'],
   ['/transactions', '/dashboard/transactions'],
   ['/dashboard', '/dashboard'],

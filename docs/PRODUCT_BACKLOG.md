@@ -106,6 +106,7 @@ Each item includes:
 - Scheduled push and email budget alerts are deduplicated independently for each budget, period, and severity. A new period or escalation can trigger a new alert.
 - Smart notification preferences persist per account. Scheduled jobs and manually triggered deliveries respect stored opt-outs. Web settings expose all five notification types with partial saves and retry feedback.
 - The mobile header and desktop sidebar show current smart notifications on demand. The panel provides keyboard dismissal, retry, and links to available dashboard pages.
+- Bill reminders lead to a read-only web Bills page with payment status filters, pagination, and original-currency amounts.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`
