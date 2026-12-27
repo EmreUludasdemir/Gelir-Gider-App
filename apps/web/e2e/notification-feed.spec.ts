@@ -64,7 +64,7 @@ test('opens the bill from a reminder and keeps a list link for older reminders',
     .toHaveAttribute('href', '/dashboard/bills')
   await dialog.getByRole('link', { name: 'İlgili sayfayı aç · Fatura hatırlatıcısı', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard\/bills\/bill-1$/)
-  await expect(page.getByRole('alert')).toHaveText('Fatura yüklenemedi.')
+  await expect(page.getByRole('region', { name: 'Fatura bilgileri' }).getByRole('alert')).toHaveText('Fatura yüklenemedi.')
   await page.getByRole('button', { name: 'Tekrar dene' }).click()
   await expect(page.getByRole('heading', { name: 'Elektrik Faturasi' })).toBeVisible()
   await expect(page.getByText('Otomatik ödeme talimatı var.')).toBeVisible()

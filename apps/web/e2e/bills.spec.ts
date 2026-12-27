@@ -57,7 +57,7 @@ test('offers a path back to the list when a bill no longer exists', async ({ pag
   await page.goto('/dashboard/bills')
   const list = page.getByRole('region', { name: 'Fatura listesi' })
   await list.getByRole('link', { name: defaultUpcomingBills[0].name }).click()
-  await expect(page.getByRole('alert')).toHaveText('Fatura bulunamadı.')
+  await expect(page.getByRole('region', { name: 'Fatura bilgileri' }).getByRole('alert')).toHaveText('Fatura bulunamadı.')
   await page.getByRole('link', { name: 'Faturalara dön' }).click()
   await expect(page).toHaveURL(/\/dashboard\/bills$/)
 })
