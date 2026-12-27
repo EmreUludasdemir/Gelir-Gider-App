@@ -4,17 +4,20 @@ import Link from 'next/link'
 import { Bell, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { getSmartNotifications, type SmartNotification } from '@/lib/api'
+import { billDetailPath, billsPath } from '@/lib/bill-routes'
 import type { Language } from '@/lib/types'
 
 const actionLinks = new Map([
   ['/budgets', '/dashboard/budgets'],
-  ['/bills', '/dashboard/bills'],
   ['/goals', '/dashboard/goals'],
   ['/transactions', '/dashboard/transactions'],
   ['/dashboard', '/dashboard'],
 ])
 
-function notificationHref(actionUrl?: string) {
+function notificationHref({ actionUrl, data }: SmartNotification) {
+  if (actionUrl === '/bills') {
+    return billDetailPath(data?.billId) ?? billsPath
+  }
   if (actionUrl && /^\/transactions\/[\w-]+$/.test(actionUrl)) {
     return '/dashboard/transactions'
   }
@@ -76,7 +79,7 @@ function NotificationFeed({ tr, close }: { tr: boolean; close: () => void }) {
   return (
     <ul className="divide-y divide-border">
       {items.map((item) => {
-        const href = notificationHref(item.actionUrl)
+        const href = notificationHref(item)
         return (
           <li key={item.id} className="flex gap-3 p-4">
             <span aria-hidden="true" className="shrink-0">{item.icon}</span>

@@ -44,3 +44,20 @@ test('filters and pages through bills, and retries a failed load on a narrow scr
   await filter.selectOption('false')
   await expect(list.getByRole('status')).toHaveText('Bu görünümde fatura yok.')
 })
+
+test('offers a path back to the list when a bill no longer exists', async ({ page }) => {
+  await seedAuthenticatedSession(page)
+  await mockAppRoutes(page)
+  await page.route((url) => /^\/(?:api\/)?bills\/bill-1$/.test(url.pathname), (route) => route.fulfill({ status: 404, json: {} }))
+  await page.route(/\/bills\?page=1$/, (route) => route.fulfill({ json: {
+    data: defaultUpcomingBills,
+    meta: { page: 1, totalPages: 1 },
+  } }))
+
+  await page.goto('/dashboard/bills')
+  const list = page.getByRole('region', { name: 'Fatura listesi' })
+  await list.getByRole('link', { name: defaultUpcomingBills[0].name }).click()
+  await expect(page.getByRole('alert')).toHaveText('Fatura bulunamadı.')
+  await page.getByRole('link', { name: 'Faturalara dön' }).click()
+  await expect(page).toHaveURL(/\/dashboard\/bills$/)
+})

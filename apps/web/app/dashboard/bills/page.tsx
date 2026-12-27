@@ -1,10 +1,12 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { fetcher, type Bill } from '@/lib/api'
+import { billDetailPath } from '@/lib/bill-routes'
 import { usePreferences } from '@/lib/PreferencesContext'
 
 interface BillPage {
@@ -74,25 +76,32 @@ export default function BillsPage() {
           </p>
         ) : (
           <ul className="divide-y divide-border">
-            {data.data.map((bill) => (
-              <li key={bill.id} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-4 py-4 sm:px-5">
-                <div className="min-w-0 flex-1 basis-32 break-words">
-                  <h2 className="font-semibold text-foreground">{bill.name}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {tr ? 'Son ödeme' : 'Due'}{' '}
-                    <time dateTime={bill.dueDate}>{dateFormat.format(new Date(bill.dueDate))}</time>
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="font-semibold tabular-nums text-foreground">
-                    {new Intl.NumberFormat(locale, { style: 'currency', currency: bill.currency }).format(bill.amount)}
-                  </p>
-                  <p className={bill.isPaid ? 'text-sm text-success' : 'text-sm text-muted-foreground'}>
-                    {bill.isPaid ? (tr ? 'Ödendi' : 'Paid') : (tr ? 'Ödenmemiş' : 'Unpaid')}
-                  </p>
-                </div>
-              </li>
-            ))}
+            {data.data.map((bill) => {
+              const href = billDetailPath(bill.id)
+              return (
+                <li key={bill.id} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-4 py-4 sm:px-5">
+                  <div className="min-w-0 flex-1 basis-32 break-words">
+                    <h2 className="font-semibold text-foreground">
+                      {href ? <Link href={href} className="underline decoration-primary/50 underline-offset-4 hover:text-primary">
+                        {bill.name}
+                      </Link> : bill.name}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {tr ? 'Son ödeme' : 'Due'}{' '}
+                      <time dateTime={bill.dueDate}>{dateFormat.format(new Date(bill.dueDate))}</time>
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold tabular-nums text-foreground">
+                      {new Intl.NumberFormat(locale, { style: 'currency', currency: bill.currency }).format(bill.amount)}
+                    </p>
+                    <p className={bill.isPaid ? 'text-sm text-success' : 'text-sm text-muted-foreground'}>
+                      {bill.isPaid ? (tr ? 'Ödendi' : 'Paid') : (tr ? 'Ödenmemiş' : 'Unpaid')}
+                    </p>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )}
         {!error && data && (page > 1 || data.meta.totalPages > 1) && (
