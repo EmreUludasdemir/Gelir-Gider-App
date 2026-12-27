@@ -249,3 +249,11 @@
 - Reviewed [Copilot's dashboard guide](https://help.copilot.money/en/articles/6045480-dashboard-tab-overview) and [YNAB's scheduled transactions guide](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true) for visibility of upcoming payments and due dates.
 - The production web build with TypeScript, lint, and 45 web unit tests passed locally. Browser scenarios cover reminder navigation, filters, pagination, and recovery from failed loads at 320 px. The local Chromium binary is unavailable, so these scenarios run in hosted Playwright.
 - Next priority is opening the individual bill from its reminder. Current links open the list, and bill editing remains outside this iteration.
+
+## 2026-12-27 — Open individual bills from reminders (BG-005)
+
+- Continued from [draft PR #42](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/42) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/51867948530) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/51867948556) checks passed. Reviewed the README, product documents, open PRs, and existing bill detail endpoint.
+- Added a read-only bill detail route. The list and reminder panel link to it using the bill identifier. Reminders without a usable identifier keep their list link. The detail shows amount, due date, status, category and notes and handles missing records and retryable failures.
+- Reviewed [Copilot's expected payment workflow](https://help.copilot.money/en/articles/3760068-creating-recurrings) and [Next.js 14 dynamic routes](https://nextjs.org/docs/14/app/building-your-application/routing/dynamic-routes).
+- The web production build with TypeScript, lint, and 45 unit tests passed locally. Hosted Playwright covers reminder navigation, transient failure recovery, and a missing bill. The first run matched the shell route announcer as well as the bill message. The assertions now scope to the bill information region. The local Chromium binary is unavailable.
+- Next priority is a safe mark-as-paid workflow. First verify that repeated requests cannot create duplicate recurring bills.

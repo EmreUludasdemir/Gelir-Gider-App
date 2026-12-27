@@ -1166,6 +1166,7 @@ export interface SmartNotification {
   icon: string;
   priority: 'low' | 'medium' | 'high' | 'urgent';
   actionUrl?: string;
+  data?: { billId?: unknown };
 }
 
 export const getSmartNotifications = (signal: AbortSignal) =>
