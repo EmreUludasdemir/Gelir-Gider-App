@@ -68,6 +68,11 @@ jobs:
               env:
                   NEXT_PUBLIC_API_URL: http://localhost:3001
 
+            - name: Test concurrent bill status updates on PostgreSQL
+              run: node --test apps/api/test/integration/bill-payment-status.test.cjs
+              env:
+                  BILL_TEST_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+
             - name: Start backend
               run: |
                   cd apps/api

@@ -30,7 +30,14 @@ describe('BillsService', () => {
     updatedAt: new Date(),
   };
 
+  const transactionBill = {
+    updateMany: jest.fn(),
+    findFirst: jest.fn(),
+    create: jest.fn(),
+  };
+
   const mockPrismaService = {
+    $transaction: jest.fn(),
     bill: {
       create: jest.fn(),
       findMany: jest.fn(),
@@ -187,31 +194,64 @@ describe('BillsService', () => {
   });
 
   describe('markAsPaid', () => {
-    it('should mark a bill as paid', async () => {
-      const paidBill = { ...mockBill, isPaid: true, frequency: 'once' };
-      mockPrismaService.bill.findFirst.mockResolvedValue(mockBill);
-      mockPrismaService.bill.update.mockResolvedValue(paidBill);
+    const paidAt = new Date('2024-01-15T12:00:00Z');
+    const paidBill = { ...mockBill, isPaid: true, paidAt };
 
-      const result = await service.markAsPaid(mockUserId, mockBillId);
+    beforeEach(() => {
+      mockPrismaService.$transaction.mockImplementation((run) => run({ bill: transactionBill }));
+      transactionBill.updateMany.mockResolvedValue({ count: 1 });
+      transactionBill.findFirst.mockResolvedValue(paidBill);
+      transactionBill.create.mockResolvedValue({ id: 'next-bill' });
+    });
 
-      expect(result.isPaid).toBe(true);
+    it('marks a one-time bill as paid using a conditional, owner-scoped update', async () => {
+      const once = { ...paidBill, frequency: 'once' };
+      transactionBill.findFirst.mockResolvedValue(once);
+
+      await expect(service.markAsPaid(mockUserId, mockBillId)).resolves.toEqual(once);
+
+      expect(transactionBill.updateMany).toHaveBeenCalledWith({
+        where: { id: mockBillId, userId: mockUserId, isPaid: false },
+        data: { isPaid: true, paidAt: expect.any(Date) },
+      });
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: 'ReadCommitted',
+      });
+      expect(transactionBill.create).not.toHaveBeenCalled();
       expect(redis.del).toHaveBeenCalledWith(`analytics:action-feed:${mockUserId}`);
     });
 
-    it('should create next recurring bill for monthly frequency', async () => {
-      const monthlyBill = { ...mockBill, frequency: 'monthly' };
-      const paidBill = { ...monthlyBill, isPaid: true };
+    it('creates only one successor when a second request finds the already-paid bill', async () => {
+      transactionBill.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+      const results = await Promise.all([
+        service.markAsPaid(mockUserId, mockBillId),
+        service.markAsPaid(mockUserId, mockBillId),
+      ]);
 
-      mockPrismaService.bill.findFirst.mockResolvedValue(monthlyBill);
-      mockPrismaService.bill.update.mockResolvedValue(paidBill);
-      mockPrismaService.bill.create.mockResolvedValue({
-        ...monthlyBill,
-        id: 'new-bill-id',
-      });
+      expect(results).toEqual([paidBill, paidBill]);
+      expect(transactionBill.create).toHaveBeenCalledTimes(1);
+      expect(transactionBill.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+        userId: mockUserId, frequency: 'monthly', isPaid: false,
+      }) });
+      expect(prisma.bill.create).not.toHaveBeenCalled();
+      expect(prisma.bill.update).not.toHaveBeenCalled();
+    });
 
-      await service.markAsPaid(mockUserId, mockBillId);
+    it('rejects a missing or inaccessible record with no successor or cache changes', async () => {
+      transactionBill.updateMany.mockResolvedValue({ count: 0 });
+      transactionBill.findFirst.mockResolvedValue(null);
 
-      expect(prisma.bill.create).toHaveBeenCalled();
+      await expect(service.markAsPaid(mockUserId, mockBillId)).rejects.toBeInstanceOf(NotFoundException);
+      expect(transactionBill.findFirst).toHaveBeenCalledWith({ where: { id: mockBillId, userId: mockUserId } });
+      expect(transactionBill.create).not.toHaveBeenCalled();
+      expect(redis.del).not.toHaveBeenCalled();
+    });
+
+    it('propagates a successor write failure without invalidating the cache', async () => {
+      transactionBill.create.mockRejectedValue(new Error('Could not create successor'));
+
+      await expect(service.markAsPaid(mockUserId, mockBillId)).rejects.toThrow('Could not create successor');
+      expect(redis.del).not.toHaveBeenCalled();
     });
   });
 

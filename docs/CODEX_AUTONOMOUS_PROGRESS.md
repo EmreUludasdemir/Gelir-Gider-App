@@ -257,3 +257,11 @@
 - Reviewed [Copilot's expected payment workflow](https://help.copilot.money/en/articles/3760068-creating-recurrings) and [Next.js 14 dynamic routes](https://nextjs.org/docs/14/app/building-your-application/routing/dynamic-routes).
 - The web production build with TypeScript, lint, and 45 unit tests passed locally. Hosted Playwright covers reminder navigation, transient failure recovery, and a missing bill. The first run matched the shell route announcer as well as the bill message. The assertions now scope to the bill information region. The local Chromium binary is unavailable.
 - Next priority is a safe mark-as-paid workflow. First verify that repeated requests cannot create duplicate recurring bills.
+
+## 2026-12-28 — Make bill payment status updates safe to repeat (BG-005)
+
+- Continued from [draft PR #43](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/43) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52029911897) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52029911896) checks passed. Reviewed product documents, open PRs, and the existing bill status handler.
+- The API changes an owned bill from unpaid to paid and inserts the next recurring bill within one PostgreSQL transaction. Only the request that changes the unpaid row inserts a successor. Retries return the recorded payment date. Analytics cache invalidation follows the commit.
+- Reviewed [PostgreSQL's transaction isolation reference](https://www.postgresql.org/docs/current/transaction-iso.html) and [YNAB's recurring schedule workflow](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true).
+- Local validation passed for 538 API unit tests, 18 API E2E tests with a mock database, and TypeScript build. Lint reported the existing two uploads warnings. The hosted workflow also runs a concurrent update test against its migrated PostgreSQL database.
+- Next priority is adding the mark-as-paid control to the web bill detail and refreshing related views after confirmation. Historical duplicate bills are outside this iteration.

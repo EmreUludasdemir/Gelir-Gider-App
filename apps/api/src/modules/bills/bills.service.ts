@@ -130,26 +130,30 @@ export class BillsService {
     }
 
     async markAsPaid(userId: string, id: string) {
-        await this.findOne(userId, id); // Check existence
+        const paidBill = await this.prisma.$transaction(async (tx) => {
+            // Only the request that changes the unpaid row can create a successor.
+            const { count } = await tx.bill.updateMany({
+                where: { id, userId, isPaid: false },
+                data: { isPaid: true, paidAt: new Date() },
+            });
 
-        const bill = await this.prisma.bill.update({
-            where: { id },
-            data: {
-                isPaid: true,
-                paidAt: new Date(),
-            },
-        });
+            const bill = await tx.bill.findFirst({ where: { id, userId } });
+            if (!bill) {
+                throw new NotFoundException(`Bill with ID ${id} not found`);
+            }
 
-        // If recurring, create next bill
-        if (bill.frequency !== 'once') {
-            await this.createNextRecurringBill(bill);
-        }
+            if (count === 1 && bill.frequency !== 'once') {
+                await this.createNextRecurringBill(tx, bill);
+            }
+
+            return bill;
+        }, { isolationLevel: 'ReadCommitted' });
 
         await this.invalidateAnalyticsCaches(userId);
-        return bill;
+        return paidBill;
     }
 
-    private async createNextRecurringBill(bill: Bill) {
+    private async createNextRecurringBill(tx: Prisma.TransactionClient, bill: Bill) {
         const nextDueDate = new Date(bill.dueDate);
 
         switch (bill.frequency) {
@@ -164,7 +168,7 @@ export class BillsService {
                 break;
         }
 
-        return this.prisma.bill.create({
+        return tx.bill.create({
             data: {
                 userId: bill.userId,
                 name: bill.name,
