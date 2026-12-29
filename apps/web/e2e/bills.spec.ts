@@ -61,3 +61,57 @@ test('offers a path back to the list when a bill no longer exists', async ({ pag
   await page.getByRole('link', { name: 'Faturalara dön' }).click()
   await expect(page).toHaveURL(/\/dashboard\/bills$/)
 })
+
+test('confirms and retries marking a bill paid, then refreshes the bill list', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await seedAuthenticatedSession(page)
+  await mockAppRoutes(page)
+  let bill = { ...defaultUpcomingBills[0] }
+  let attempts = 0
+  let finishPayment!: () => void
+  const pendingPayment = new Promise<void>((resolve) => { finishPayment = resolve })
+
+  await page.route((url) => /^\/(?:api\/)?bills\/bill-1$/.test(url.pathname),
+    (route) => route.fulfill({ json: bill }))
+  await page.route('**/bills/bill-1/mark-paid', async (route) => {
+    expect(route.request().method()).toBe('PATCH')
+    if (++attempts === 1) return route.fulfill({ status: 503, json: {} })
+    await pendingPayment
+    bill = { ...bill, isPaid: true }
+    return route.fulfill({ json: bill })
+  })
+  await page.route(/\/bills\?page=1$/, (route) => route.fulfill({ json: {
+    data: [bill],
+    meta: { page: 1, totalPages: 1 },
+  } }))
+
+  await page.goto('/dashboard/bills')
+  const listItem = page.getByRole('region', { name: 'Fatura listesi' }).getByRole('listitem')
+  await expect(listItem).toContainText('Ödenmemiş')
+  await listItem.getByRole('link', { name: bill.name }).click()
+
+  const details = page.getByRole('region', { name: 'Fatura bilgileri' })
+  const open = details.getByRole('button', { name: 'Ödendi olarak işaretle' })
+  await open.click()
+  await details.getByRole('button', { name: 'Vazgeç' }).click()
+  expect(attempts).toBe(0)
+
+  await open.click()
+  const confirm = details.getByRole('button', { name: 'Ödemeyi kaydet' })
+  await confirm.click()
+  await expect(details.getByRole('alert')).toHaveText('Ödeme durumu kaydedilemedi. Tekrar deneyin.')
+  await expect(details).toContainText('Ödenmemiş')
+
+  await confirm.click()
+  try {
+    await expect(details.getByRole('button', { name: 'Kaydediliyor…' })).toBeDisabled()
+    await expect.poll(() => attempts).toBe(2)
+  } finally {
+    finishPayment()
+  }
+  await expect(details.getByRole('status')).toHaveText('Fatura ödendi olarak işaretlendi.')
+  await expect(open).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Faturalara dön' }).click()
+  await expect(listItem).toContainText('Ödendi')
+})

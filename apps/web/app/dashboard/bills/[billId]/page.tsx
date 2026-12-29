@@ -1,17 +1,26 @@
 'use client'
 
 import Link from 'next/link'
-import useSWR from 'swr'
+import { useState } from 'react'
+import useSWR, { useSWRConfig } from 'swr'
 import { Button } from '@/components/ui/Button'
-import { ApiError, fetcher, type Bill } from '@/lib/api'
+import { ApiError, fetcher, markBillAsPaid, type Bill } from '@/lib/api'
 import { billDetailPath, billsPath } from '@/lib/bill-routes'
 import { usePreferences } from '@/lib/PreferencesContext'
 
 export default function BillDetailPage({ params }: { params: { billId: string } }) {
+  return <BillDetail key={params.billId} billId={params.billId} />
+}
+
+function BillDetail({ billId }: { billId: string }) {
   const { language } = usePreferences()
   const tr = language === 'tr'
   const locale = tr ? 'tr-TR' : 'en-US'
-  const { billId } = params
+  const [confirming, setConfirming] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const { mutate: mutateRelated } = useSWRConfig()
   const validId = !!billDetailPath(billId)
   const { data: bill, error, isValidating, mutate } = useSWR<Bill, ApiError>(
     validId ? `/bills/${billId}` : null,
@@ -19,6 +28,32 @@ export default function BillDetailPage({ params }: { params: { billId: string } 
     { shouldRetryOnError: false },
   )
   const missing = !validId || error?.status === 404
+
+  async function confirmPaymentStatus() {
+    if (!bill || bill.isPaid || saving) return
+    setSaving(true)
+    setSaveError(false)
+    try {
+      await mutate(() => markBillAsPaid(billId), { revalidate: false })
+      setConfirming(false)
+      setSaved(true)
+    } catch {
+      setSaveError(true)
+      return
+    } finally {
+      setSaving(false)
+    }
+
+    // Clear cached views even when they are not mounted, so returning to the list fetches fresh data.
+    void mutateRelated(
+      (key) => typeof key === 'string' && (
+        key.startsWith('/bills?') || key.startsWith('/bills/upcoming?') ||
+        key.startsWith('/transactions/cash-flow?') || key === '/analytics/action-feed'
+      ),
+      undefined,
+      { revalidate: true, throwOnError: false },
+    )
+  }
 
   return (
     <div className="space-y-5">
@@ -87,6 +122,43 @@ export default function BillDetailPage({ params }: { params: { billId: string } 
             )}
           </dl>
         )}
+        {!error && bill && !bill.isPaid && (
+          <div className="mt-5 space-y-3 border-t border-border pt-4">
+            <Button type="button" variant="outline" size="sm" className="min-h-11"
+              aria-expanded={confirming} disabled={saving}
+              onClick={() => {
+                setConfirming(!confirming)
+                setSaveError(false)
+              }}
+            >
+              {confirming
+                ? (tr ? 'Vazgeç' : 'Cancel')
+                : (tr ? 'Ödendi olarak işaretle' : 'Mark as paid')}
+            </Button>
+            {confirming && (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  {tr ? 'Daha önce yaptığınız ödemeyi kaydedin. Bu işlem para transferi başlatmaz.'
+                    : 'Record a payment you already made. This action does not transfer money.'}
+                </p>
+                {saveError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {tr ? 'Ödeme durumu kaydedilemedi. Tekrar deneyin.'
+                      : 'Could not save the payment status. Try again.'}
+                  </p>
+                )}
+                <Button type="button" size="sm" className="min-h-11" loading={saving}
+                  onClick={() => void confirmPaymentStatus()}
+                >
+                  {saving ? (tr ? 'Kaydediliyor…' : 'Saving…') : (tr ? 'Ödemeyi kaydet' : 'Record payment')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        {!error && bill && <p role="status" className={saved ? 'mt-4 text-sm font-medium text-success' : 'sr-only'}>
+          {saved && (tr ? 'Fatura ödendi olarak işaretlendi.' : 'Bill marked as paid.')}
+        </p>}
       </section>
     </div>
   )

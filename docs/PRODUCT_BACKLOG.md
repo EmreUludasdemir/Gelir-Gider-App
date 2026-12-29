@@ -106,8 +106,8 @@ Each item includes:
 - Scheduled push and email budget alerts are deduplicated independently for each budget, period, and severity. A new period or escalation can trigger a new alert.
 - Smart notification preferences persist per account. Scheduled jobs and manually triggered deliveries respect stored opt-outs. Web settings expose all five notification types with partial saves and retry feedback.
 - The mobile header and desktop sidebar show current smart notifications on demand. The panel provides keyboard dismissal, retry, and links to available dashboard pages.
-- A read-only web Bills page offers payment status filters, pagination, and original-currency amounts. The list and reminders open the individual bill when its identifier is available.
-- The bill payment status endpoint accepts retries without changing the recorded payment date or duplicating the next recurrence. The web action is a follow-up.
+- The web Bills list offers payment status filters, pagination, and original-currency amounts. The list and reminders open the individual bill when its identifier is available.
+- The bill payment status endpoint accepts retries without changing the recorded payment date or duplicating the next recurrence. The bill detail offers a confirmation, pending feedback and retry, and refreshes related views after success.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`
