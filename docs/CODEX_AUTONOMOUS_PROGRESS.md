@@ -265,3 +265,11 @@
 - Reviewed [PostgreSQL's transaction isolation reference](https://www.postgresql.org/docs/current/transaction-iso.html) and [YNAB's recurring schedule workflow](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true).
 - Local validation passed for 538 API unit tests, 18 API E2E tests with a mock database, and TypeScript build. Lint reported the existing two uploads warnings. The hosted workflow also runs a concurrent update test against its migrated PostgreSQL database.
 - Next priority is adding the mark-as-paid control to the web bill detail and refreshing related views after confirmation. Historical duplicate bills are outside this iteration.
+
+## 2026-12-29 — Record a completed payment from the web bill detail (BG-005)
+
+- Continued from [draft PR #44](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/44) after [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52192472411) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52192472400) passed. Reviewed the README, roadmap, backlog, open PRs and existing bill API.
+- Added an inline confirmation for recording a payment. The control handles cancellation, pending requests and retry, and only shows success after the API confirms the status. It refreshes bill list, upcoming bill, cash-flow and action feed caches after success. The action records existing payments without transferring funds.
+- Reviewed [YNAB's scheduled transactions guide](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true) and [SWR's mutation and revalidation guide](https://swr.vercel.app/docs/mutation).
+- Local validation passed for 45 web unit tests, lint and the production TypeScript build. The hosted browser scenario covers cancellation, failed write, pending state, retry and list refresh at 320 px. Local Chromium is unavailable.
+- Next priority is making recurring due dates safe at month-end and leap-year boundaries.
