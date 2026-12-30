@@ -287,6 +287,7 @@ model Bill {
   amount        Float
   currency      String   @default("TRY")
   dueDate       DateTime
+  recurrenceDay Int?     // Preferred UTC day of month for this recurrence
   frequency     String   @default("monthly") // 'once' | 'weekly' | 'monthly' | 'yearly'
   categoryId    String
   categoryLabel String

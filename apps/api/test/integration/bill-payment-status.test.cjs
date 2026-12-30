@@ -24,7 +24,7 @@ test('concurrent payment requests commit one recurring bill and preserve the pay
                 categoryId: 'utilities',
                 categoryLabel: 'Utilities',
                 frequency: 'monthly',
-                dueDate: new Date('2026-01-15T12:00:00Z'),
+                dueDate: new Date('2026-01-31T12:00:00Z'),
             },
         });
 
@@ -40,7 +40,12 @@ test('concurrent payment requests commit one recurring bill and preserve the pay
         const successors = await prisma.bill.findMany({ where: { userId, id: { not: bill.id } } });
         assert.equal(successors.length, 1);
         assert.equal(successors[0].isPaid, false);
-        assert.equal(successors[0].dueDate.toISOString(), '2026-02-15T12:00:00.000Z');
+        assert.equal(successors[0].dueDate.toISOString(), '2026-02-28T12:00:00.000Z');
+
+        await service.markAsPaid(userId, successors[0].id);
+        const next = await prisma.bill.findMany({ where: { userId, isPaid: false } });
+        assert.equal(next.length, 1);
+        assert.equal(next[0].dueDate.toISOString(), '2026-03-31T12:00:00.000Z');
     } finally {
         try {
             if (userId) await prisma.user.delete({ where: { id: userId } });
