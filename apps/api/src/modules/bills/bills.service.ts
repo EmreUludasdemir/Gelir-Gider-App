@@ -78,13 +78,20 @@ export class BillsService {
     }
 
     async update(userId: string, id: string, dto: UpdateBillDto) {
-        await this.findOne(userId, id); // Check existence
+        const current = await this.findOne(userId, id);
 
         const updateData: Prisma.BillUpdateInput = {};
         if (dto.name) updateData.name = dto.name;
         if (dto.amount !== undefined) updateData.amount = dto.amount;
-        if (dto.dueDate) updateData.dueDate = new Date(dto.dueDate);
-        if (dto.frequency) updateData.frequency = dto.frequency;
+        if (dto.dueDate) {
+            const dueDate = new Date(dto.dueDate);
+            updateData.dueDate = dueDate;
+            if (dueDate.getTime() !== current.dueDate.getTime()) updateData.recurrenceDay = null;
+        }
+        if (dto.frequency) {
+            updateData.frequency = dto.frequency;
+            if (dto.frequency !== current.frequency) updateData.recurrenceDay = null;
+        }
         if (dto.categoryId) updateData.categoryId = dto.categoryId;
         if (dto.categoryLabel) updateData.categoryLabel = dto.categoryLabel;
         if (dto.reminderDays !== undefined) updateData.reminderDays = dto.reminderDays;
@@ -156,16 +163,18 @@ export class BillsService {
     private async createNextRecurringBill(tx: Prisma.TransactionClient, bill: Bill) {
         const nextDueDate = new Date(bill.dueDate);
 
-        switch (bill.frequency) {
-            case 'weekly':
-                nextDueDate.setDate(nextDueDate.getDate() + 7);
-                break;
-            case 'monthly':
-                nextDueDate.setMonth(nextDueDate.getMonth() + 1);
-                break;
-            case 'yearly':
-                nextDueDate.setFullYear(nextDueDate.getFullYear() + 1);
-                break;
+        let recurrenceDay: number | null = null;
+        if (bill.frequency === 'weekly') {
+            nextDueDate.setUTCDate(nextDueDate.getUTCDate() + 7);
+        } else if (bill.frequency === 'monthly' || bill.frequency === 'yearly') {
+            recurrenceDay = bill.recurrenceDay ?? nextDueDate.getUTCDate();
+            const months = bill.frequency === 'monthly' ? 1 : 12;
+            nextDueDate.setUTCMonth(nextDueDate.getUTCMonth() + months, 1);
+
+            // Move into the target month first, then clamp without losing the original day.
+            const lastDay = new Date(nextDueDate);
+            lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
+            nextDueDate.setUTCDate(Math.min(recurrenceDay, lastDay.getUTCDate()));
         }
 
         return tx.bill.create({
@@ -175,6 +184,7 @@ export class BillsService {
                 amount: bill.amount,
                 currency: bill.currency,
                 dueDate: nextDueDate,
+                recurrenceDay,
                 frequency: bill.frequency,
                 categoryId: bill.categoryId,
                 categoryLabel: bill.categoryLabel,

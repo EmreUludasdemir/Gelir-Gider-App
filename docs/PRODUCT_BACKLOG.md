@@ -108,6 +108,7 @@ Each item includes:
 - The mobile header and desktop sidebar show current smart notifications on demand. The panel provides keyboard dismissal, retry, and links to available dashboard pages.
 - The web Bills list offers payment status filters, pagination, and original-currency amounts. The list and reminders open the individual bill when its identifier is available.
 - The bill payment status endpoint accepts retries without changing the recorded payment date or duplicating the next recurrence. The bill detail offers a confirmation, pending feedback and retry, and refreshes related views after success.
+- Recurring bills keep their preferred day through shorter months and leap years. The preferred day resets when the schedule changes.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`

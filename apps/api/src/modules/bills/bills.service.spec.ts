@@ -19,6 +19,7 @@ describe('BillsService', () => {
     amount: 250,
     currency: 'TRY',
     dueDate: new Date('2024-01-15'),
+    recurrenceDay: null,
     frequency: 'monthly',
     categoryId: 'utilities',
     categoryLabel: 'Faturalar',
@@ -157,6 +158,32 @@ describe('BillsService', () => {
       expect(result.amount).toBe(300);
       expect(redis.del).toHaveBeenCalledWith(`analytics:action-feed:${mockUserId}`);
     });
+
+    it('resets the preferred day after an explicit due date change', async () => {
+      const anchoredBill = { ...mockBill, dueDate: new Date('2026-02-28'), recurrenceDay: 31 };
+      mockPrismaService.bill.findFirst.mockResolvedValue(anchoredBill);
+      mockPrismaService.bill.update.mockResolvedValue(anchoredBill);
+
+      await service.update(mockUserId, mockBillId, { dueDate: '2026-02-26' });
+
+      expect(prisma.bill.update).toHaveBeenCalledWith({
+        where: { id: mockBillId },
+        data: { dueDate: new Date('2026-02-26'), recurrenceDay: null },
+      });
+    });
+
+    it('preserves the preferred day when the due date and frequency are unchanged', async () => {
+      const anchoredBill = { ...mockBill, dueDate: new Date('2026-02-28'), recurrenceDay: 31 };
+      mockPrismaService.bill.findFirst.mockResolvedValue(anchoredBill);
+      mockPrismaService.bill.update.mockResolvedValue(anchoredBill);
+
+      await service.update(mockUserId, mockBillId, { dueDate: '2026-02-28', frequency: 'monthly' });
+
+      expect(prisma.bill.update).toHaveBeenCalledWith({
+        where: { id: mockBillId },
+        data: { dueDate: new Date('2026-02-28'), frequency: 'monthly' },
+      });
+    });
   });
 
   describe('remove', () => {
@@ -235,6 +262,26 @@ describe('BillsService', () => {
       }) });
       expect(prisma.bill.create).not.toHaveBeenCalled();
       expect(prisma.bill.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['monthly', '2026-01-31T23:45:00Z', null, '2026-02-28T23:45:00Z', 31],
+      ['monthly', '2028-01-31T23:45:00Z', null, '2028-02-29T23:45:00Z', 31],
+      ['monthly', '2026-02-28T23:45:00Z', 30, '2026-03-30T23:45:00Z', 30],
+      ['monthly', '2026-12-31T23:45:00Z', null, '2027-01-31T23:45:00Z', 31],
+      ['yearly', '2028-02-29T23:45:00Z', null, '2029-02-28T23:45:00Z', 29],
+      ['yearly', '2031-02-28T23:45:00Z', 29, '2032-02-29T23:45:00Z', 29],
+      ['weekly', '2026-03-05T23:45:00Z', null, '2026-03-12T23:45:00Z', null],
+    ])('schedules a %s bill due %s (preferred day %s)', async (frequency, due, anchor, next, nextAnchor) => {
+      transactionBill.findFirst.mockResolvedValue({
+        ...paidBill, frequency, dueDate: new Date(due), recurrenceDay: anchor,
+      });
+
+      await service.markAsPaid(mockUserId, mockBillId);
+
+      expect(transactionBill.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+        dueDate: new Date(next), recurrenceDay: nextAnchor,
+      }) });
     });
 
     it('rejects a missing or inaccessible record with no successor or cache changes', async () => {

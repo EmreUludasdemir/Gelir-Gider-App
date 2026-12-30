@@ -273,3 +273,12 @@
 - Reviewed [YNAB's scheduled transactions guide](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true) and [SWR's mutation and revalidation guide](https://swr.vercel.app/docs/mutation).
 - Local validation passed for 45 web unit tests, lint and the production TypeScript build. The hosted browser scenario covers cancellation, failed write, pending state, retry and list refresh at 320 px. Local Chromium is unavailable.
 - Next priority is making recurring due dates safe at month-end and leap-year boundaries.
+
+## 2026-12-30 — Preserve recurring bill due days across short months (BG-005)
+
+- Continued from [draft PR #45](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/45) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52414149161) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52414149142) passed. Reviewed product documents, open PRs, and the bill recurrence code.
+- Monthly and yearly bills stay in the target month and retain their preferred day for later periods. Weekly bills advance by seven UTC calendar days. An explicit due date or frequency change resets the stored day.
+- The additive migration leaves existing dates intact. An existing bill without a stored day starts from its current due date. Any earlier drift cannot be inferred from existing rows.
+- Reviewed [Stripe's billing cycle anchor example](https://docs.stripe.com/billing/subscriptions/billing-cycle) and [YNAB's scheduling guide](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true).
+- Local validation passed for 547 API unit tests, 18 mocked API E2E tests, Prisma schema validation, and TypeScript build. The focused bill suite passed with a non-UTC server time zone. Lint reported two existing uploads warnings. Hosted PostgreSQL coverage checks January 31 to February 28 to March 31 with concurrent payment requests.
+- Next priority is adding a web form for creating bills with due date and recurrence selection.
