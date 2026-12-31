@@ -282,3 +282,11 @@
 - Reviewed [Stripe's billing cycle anchor example](https://docs.stripe.com/billing/subscriptions/billing-cycle) and [YNAB's scheduling guide](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true).
 - Local validation passed for 547 API unit tests, 18 mocked API E2E tests, Prisma schema validation, and TypeScript build. The focused bill suite passed with a non-UTC server time zone. Lint reported two existing uploads warnings. Hosted PostgreSQL coverage checks January 31 to February 28 to March 31 with concurrent payment requests.
 - Next priority is adding a web form for creating bills with due date and recurrence selection.
+
+## 2026-12-31 — Add bill creation to the web (BG-005)
+
+- Continued from [draft PR #46](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/46) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52642453156) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52642453227) checks passed. Reviewed the README, roadmap, backlog, open PRs, and existing bill creation contract.
+- Users can add a bill with a name, amount, currency, due date, category, and recurrence. The form accepts either decimal separator and preserves input after an error. Successful saves open the new detail page and invalidate related cached views.
+- Reviewed [YNAB's scheduled transaction guide](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true) and [W3C's accessible form validation guidance](https://www.w3.org/WAI/tutorials/forms/validation/).
+- Web lint, production TypeScript build, and 45 unit tests passed locally. Hosted Playwright covers invalid amounts, failed save, retry, and navigation at 320 px.
+- Next priority is adding idempotency to bill creation so a retry after a lost response cannot create a duplicate. The existing create API has no such protection.

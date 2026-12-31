@@ -109,6 +109,7 @@ Each item includes:
 - The web Bills list offers payment status filters, pagination, and original-currency amounts. The list and reminders open the individual bill when its identifier is available.
 - The bill payment status endpoint accepts retries without changing the recorded payment date or duplicating the next recurrence. The bill detail offers a confirmation, pending feedback and retry, and refreshes related views after success.
 - Recurring bills keep their preferred day through shorter months and leap years. The preferred day resets when the schedule changes.
+- Web users can create one-time or recurring bills from the Bills list. The form opens the new detail page on success.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`

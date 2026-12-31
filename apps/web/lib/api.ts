@@ -821,13 +821,15 @@ export const deleteBudget = (id: string) =>
   fetchApi<{ success: boolean }>(`/budgets/${id}`, { method: 'DELETE' });
 
 // Bills
+export type BillFrequency = 'once' | 'weekly' | 'monthly' | 'yearly';
+
 export interface Bill {
   id: string;
   name: string;
   amount: number;
   currency: Currency;
   dueDate: string;
-  frequency?: 'once' | 'weekly' | 'monthly' | 'yearly';
+  frequency?: BillFrequency;
   categoryId: string;
   categoryLabel: string;
   reminderDays?: number;
@@ -836,6 +838,10 @@ export interface Bill {
   createdAt?: string;
   updatedAt?: string;
 }
+
+export const createBill = (data: Pick<Bill, 'name' | 'amount' | 'currency' | 'dueDate' | 'categoryId' | 'categoryLabel'> & {
+  frequency: BillFrequency;
+}) => fetchApi<Bill>('/bills', { method: 'POST', body: JSON.stringify(data) });
 
 export const getUpcomingBills = (days: number = 14) =>
   fetchApi<Bill[]>(`/bills/upcoming?days=${days}`);

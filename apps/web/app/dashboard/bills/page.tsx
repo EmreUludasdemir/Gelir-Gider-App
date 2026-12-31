@@ -39,6 +39,11 @@ export default function BillsPage() {
             {tr ? 'Tutarları, son ödeme tarihlerini ve ödeme durumlarını inceleyin.'
               : 'Review amounts, due dates, and payment status.'}
           </p>
+          <Link href="/dashboard/bills/new"
+            className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            {tr ? 'Fatura ekle' : 'Add bill'}
+          </Link>
         </div>
         <div className="sm:w-52">
           <Select

@@ -115,3 +115,54 @@ test('confirms and retries marking a bill paid, then refreshes the bill list', a
   await page.getByRole('link', { name: 'Faturalara dön' }).click()
   await expect(listItem).toContainText('Ödendi')
 })
+
+test('creates a scheduled bill from the web form and keeps inputs after a failed save', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await seedAuthenticatedSession(page)
+  await mockAppRoutes(page)
+  const newBill = {
+    ...defaultUpcomingBills[0], id: 'new-electricity', name: 'Yeni elektrik',
+    amount: 125.5, currency: 'EUR', dueDate: '2027-01-31', frequency: 'monthly',
+  }
+  const requests: unknown[] = []
+  await page.route((url) => /^\/(?:api\/)?bills$/.test(url.pathname), async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    requests.push(route.request().postDataJSON())
+    return requests.length === 1
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ status: 201, json: newBill })
+  })
+  await page.route((url) => /^\/(?:api\/)?bills\/new-electricity$/.test(url.pathname),
+    (route) => route.fulfill({ json: newBill }))
+  await page.route(/\/bills\?page=1$/, (route) => route.fulfill({ json: {
+    data: [], meta: { page: 1, totalPages: 0 },
+  } }))
+
+  await page.goto('/dashboard/bills')
+  await page.getByRole('link', { name: 'Fatura ekle' }).click()
+  const form = page.getByRole('form', { name: 'Yeni fatura' })
+  await form.getByLabel('Fatura adı').fill('  Yeni elektrik  ')
+  await form.getByLabel('Tutar').fill('125,555')
+  await form.getByLabel('Para birimi').selectOption('EUR')
+  await form.getByLabel('Son ödeme tarihi').fill('2027-01-31')
+  await form.getByLabel('Tekrar sıklığı').selectOption('monthly')
+  const save = form.getByRole('button', { name: 'Faturayı kaydet' })
+  await save.click()
+  await expect(form.getByRole('alert')).toContainText('en fazla iki ondalıklı')
+  expect(requests).toHaveLength(0)
+
+  await form.getByLabel('Tutar').fill('125,50')
+  await save.click()
+  await expect(form.getByRole('alert')).toContainText('Fatura kaydı doğrulanamadı.')
+  await expect(form.getByLabel('Tutar')).toHaveValue('125,50')
+  await expect(form.getByLabel('Tekrar sıklığı')).toHaveValue('monthly')
+
+  await save.click()
+  await expect(page).toHaveURL(/\/dashboard\/bills\/new-electricity$/)
+  await expect(page.getByRole('heading', { name: newBill.name })).toBeVisible()
+  expect(requests).toHaveLength(2)
+  expect(requests[1]).toEqual({
+    name: newBill.name, amount: 125.5, currency: 'EUR', dueDate: '2027-01-31',
+    frequency: 'monthly', categoryId: 'utilities', categoryLabel: 'Faturalar',
+  })
+})
