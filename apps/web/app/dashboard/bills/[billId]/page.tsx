@@ -5,7 +5,7 @@ import { useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import { Button } from '@/components/ui/Button'
 import { ApiError, fetcher, markBillAsPaid, type Bill } from '@/lib/api'
-import { billDetailPath, billsPath } from '@/lib/bill-routes'
+import { billDetailPath, billsPath, isBillRelatedCacheKey } from '@/lib/bill-routes'
 import { usePreferences } from '@/lib/PreferencesContext'
 
 export default function BillDetailPage({ params }: { params: { billId: string } }) {
@@ -45,14 +45,7 @@ function BillDetail({ billId }: { billId: string }) {
     }
 
     // Clear cached views even when they are not mounted, so returning to the list fetches fresh data.
-    void mutateRelated(
-      (key) => typeof key === 'string' && (
-        key.startsWith('/bills?') || key.startsWith('/bills/upcoming?') ||
-        key.startsWith('/transactions/cash-flow?') || key === '/analytics/action-feed'
-      ),
-      undefined,
-      { revalidate: true, throwOnError: false },
-    )
+    void mutateRelated(isBillRelatedCacheKey, undefined, { revalidate: true, throwOnError: false })
   }
 
   return (
