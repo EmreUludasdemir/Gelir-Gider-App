@@ -290,3 +290,11 @@
 - Reviewed [YNAB's scheduled transaction guide](https://support.ynab.com/scheduled-transactions-a-guide-BygrAIFA9?mobile-help=true) and [W3C's accessible form validation guidance](https://www.w3.org/WAI/tutorials/forms/validation/).
 - Web lint, production TypeScript build, and 45 unit tests passed locally. Hosted Playwright covers invalid amounts, failed save, retry, and navigation at 320 px.
 - Next priority is adding idempotency to bill creation so a retry after a lost response cannot create a duplicate. The existing create API has no such protection.
+
+## 2027-01-01 — Prevent duplicate bills on create retry (BG-005)
+
+- Continued from [draft PR #47](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/47) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52867775341) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/52867775329) checks passed. Reviewed the README, roadmap, backlog, open PRs, and bill creation flow.
+- Added an optional account-scoped Idempotency-Key to bill creation. A PostgreSQL unique constraint and Prisma nested write prevent concurrent retries from creating a second bill. Reusing a key with changed data or after deletion returns a conflict. Existing clients may still omit the header.
+- The web form reuses its key for the same normalized inputs while the form remains open. Reloading or leaving the form starts a new request identity.
+- Reviewed [Stripe's idempotent request guide](https://docs.stripe.com/api/idempotent_requests) and [Prisma's unique-constraint handling](https://www.prisma.io/docs/orm/v6/prisma-client/debugging-and-troubleshooting/handling-exceptions-and-errors).
+- Validation covers legacy requests, concurrent PostgreSQL writes, payload conflicts, retry after deletion, and key reuse in the web flow. Next priority is editing existing bills from the web detail view.

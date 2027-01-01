@@ -125,9 +125,11 @@ test('creates a scheduled bill from the web form and keeps inputs after a failed
     amount: 125.5, currency: 'EUR', dueDate: '2027-01-31', frequency: 'monthly',
   }
   const requests: unknown[] = []
+  const keys: (string | undefined)[] = []
   await page.route((url) => /^\/(?:api\/)?bills$/.test(url.pathname), async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     requests.push(route.request().postDataJSON())
+    keys.push(route.request().headers()['idempotency-key'])
     return requests.length === 1
       ? route.fulfill({ status: 503, json: {} })
       : route.fulfill({ status: 201, json: newBill })
@@ -161,6 +163,8 @@ test('creates a scheduled bill from the web form and keeps inputs after a failed
   await expect(page).toHaveURL(/\/dashboard\/bills\/new-electricity$/)
   await expect(page.getByRole('heading', { name: newBill.name })).toBeVisible()
   expect(requests).toHaveLength(2)
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect(keys[1]).toBe(keys[0])
   expect(requests[1]).toEqual({
     name: newBill.name, amount: 125.5, currency: 'EUR', dueDate: '2027-01-31',
     frequency: 'monthly', categoryId: 'utilities', categoryLabel: 'Faturalar',

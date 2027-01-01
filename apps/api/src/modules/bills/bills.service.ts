@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { RedisService } from '../../redis.service';
 import { Prisma, Bill } from '@prisma/client';
@@ -6,33 +7,59 @@ import { CreateBillDto, UpdateBillDto, BillQueryDto } from './dto/bill.dto';
 
 @Injectable()
 export class BillsService {
-    private readonly logger = new Logger(BillsService.name);
-
     constructor(
         private prisma: PrismaService,
         private redis: RedisService,
     ) { }
 
-    async create(userId: string, dto: CreateBillDto) {
-        this.logger.log(`Creating bill for user ${userId}: ${dto.name}`);
+    async create(userId: string, dto: CreateBillDto, key?: string) {
+        if (key !== undefined && (typeof key !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(key))) {
+            throw new BadRequestException('Invalid Idempotency-Key');
+        }
 
-        const bill = await this.prisma.bill.create({
-            data: {
-                userId,
-                name: dto.name,
-                amount: dto.amount,
-                currency: dto.currency || 'TRY',
-                dueDate: new Date(dto.dueDate),
-                frequency: dto.frequency || 'monthly',
-                categoryId: dto.categoryId,
-                categoryLabel: dto.categoryLabel,
-                reminderDays: dto.reminderDays || 3,
-                notes: dto.notes,
-            },
-        });
+        const data = {
+            userId,
+            name: dto.name,
+            amount: dto.amount,
+            currency: dto.currency || 'TRY',
+            dueDate: new Date(dto.dueDate),
+            frequency: dto.frequency || 'monthly',
+            categoryId: dto.categoryId,
+            categoryLabel: dto.categoryLabel,
+            reminderDays: dto.reminderDays || 3,
+            notes: dto.notes ?? null,
+        };
+        const bill = key
+            ? await this.createWithKey(data, key)
+            : await this.prisma.bill.create({ data });
 
         await this.invalidateAnalyticsCaches(userId);
         return bill;
+    }
+
+    private async createWithKey(data: Prisma.BillUncheckedCreateInput, key: string): Promise<Bill> {
+        const fingerprint = createHash('sha256').update(JSON.stringify(data)).digest('hex');
+
+        try {
+            return await this.prisma.bill.create({
+                data: { ...data, creationRequest: { create: { userId: data.userId, key, fingerprint } } },
+            });
+        } catch (error) {
+            // The nested write rolls back the new bill if another request already claimed this key.
+            if (!(error instanceof Error && 'code' in error && error.code === 'P2002')) throw error;
+            const request = await this.prisma.billCreationRequest.findUnique({
+                where: { userId_key: { userId: data.userId, key } },
+                include: { bill: true },
+            });
+            if (!request) throw error;
+            if (request.fingerprint !== fingerprint) {
+                throw new ConflictException('Idempotency-Key already used with different bill data');
+            }
+            if (!request.bill) {
+                throw new ConflictException('The bill created by this request has been deleted');
+            }
+            return request.bill;
+        }
     }
 
     async findAll(userId: string, query: Partial<BillQueryDto> = {}) {

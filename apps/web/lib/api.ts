@@ -841,7 +841,11 @@ export interface Bill {
 
 export const createBill = (data: Pick<Bill, 'name' | 'amount' | 'currency' | 'dueDate' | 'categoryId' | 'categoryLabel'> & {
   frequency: BillFrequency;
-}) => fetchApi<Bill>('/bills', { method: 'POST', body: JSON.stringify(data) });
+}, key: string) => fetchApi<Bill>('/bills', {
+  method: 'POST',
+  body: JSON.stringify(data),
+  headers: { 'Idempotency-Key': key },
+});
 
 export const getUpcomingBills = (days: number = 14) =>
   fetchApi<Bill[]>(`/bills/upcoming?days=${days}`);

@@ -123,6 +123,7 @@ export const corsConfig = {
     'Authorization',
     'X-Requested-With',
     'X-Request-Id',
+    'Idempotency-Key',
     'Accept',
     'Origin',
   ],
