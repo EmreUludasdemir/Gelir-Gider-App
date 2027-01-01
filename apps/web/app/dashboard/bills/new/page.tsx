@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useSWRConfig } from 'swr'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -26,6 +26,7 @@ export default function NewBillPage() {
   const tr = language === 'tr'
   const router = useRouter()
   const { mutate } = useSWRConfig()
+  const attemptKeys = useRef(new Map<string, string>())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<'name' | 'amount' | 'fields' | 'save'>()
 
@@ -59,8 +60,12 @@ export default function NewBillPage() {
     setSaving(true)
     let bill
     try {
-      bill = await createBill({ name, amount, dueDate, currency, frequency,
-        categoryId: category.id, categoryLabel: category.label })
+      const payload = { name, amount, dueDate, currency, frequency,
+        categoryId: category.id, categoryLabel: category.label }
+      const signature = JSON.stringify(payload)
+      const key = attemptKeys.current.get(signature) ?? crypto.randomUUID()
+      attemptKeys.current.set(signature, key)
+      bill = await createBill(payload, key)
     } catch {
       setError('save')
       setSaving(false)

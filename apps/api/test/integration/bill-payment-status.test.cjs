@@ -54,3 +54,42 @@ test('concurrent payment requests commit one recurring bill and preserve the pay
         }
     }
 });
+
+test('concurrent bill creation retries share one record and reject a changed payload', async () => {
+    const testDatabaseUrl = process.env.BILL_TEST_DATABASE_URL;
+    assert.ok(testDatabaseUrl, 'Set BILL_TEST_DATABASE_URL to an isolated, migrated test database');
+    const prisma = new PrismaClient({ datasourceUrl: testDatabaseUrl });
+    const service = new BillsService(prisma, { del: async () => {} });
+    let userId;
+
+    try {
+        const user = await prisma.user.create({
+            data: { email: `bill-create-test-${randomUUID()}@example.invalid`, password: 'test-account' },
+        });
+        userId = user.id;
+        const dto = {
+            name: 'Electricity', amount: 250, dueDate: '2027-01-31',
+            categoryId: 'utilities', categoryLabel: 'Utilities',
+        };
+        const key = randomUUID();
+        const [first, second] = await Promise.all([
+            service.create(userId, dto, key),
+            service.create(userId, dto, key),
+        ]);
+        assert.equal(first.id, second.id);
+        await assert.rejects(service.create(userId, { ...dto, amount: 260 }, key), { status: 409 });
+        assert.equal(await prisma.bill.count({ where: { userId } }), 1);
+
+        const deliberateDuplicate = await service.create(userId, dto, randomUUID());
+        assert.notEqual(deliberateDuplicate.id, first.id);
+        await service.remove(userId, first.id);
+        await assert.rejects(service.create(userId, dto, key), { status: 409 });
+        assert.equal(await prisma.bill.count({ where: { userId } }), 1);
+    } finally {
+        try {
+            if (userId) await prisma.user.delete({ where: { id: userId } });
+        } finally {
+            await prisma.$disconnect();
+        }
+    }
+});

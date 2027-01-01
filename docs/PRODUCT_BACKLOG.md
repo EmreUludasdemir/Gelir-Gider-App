@@ -110,6 +110,7 @@ Each item includes:
 - The bill payment status endpoint accepts retries without changing the recorded payment date or duplicating the next recurrence. The bill detail offers a confirmation, pending feedback and retry, and refreshes related views after success.
 - Recurring bills keep their preferred day through shorter months and leap years. The preferred day resets when the schedule changes.
 - Web users can create one-time or recurring bills from the Bills list. The form opens the new detail page on success.
+- Bill creation accepts account-scoped idempotency keys. The web form reuses the same key when retrying identical inputs.
 
 ### BG-006 - Financial Analysis Board
 - Priority: `P0`

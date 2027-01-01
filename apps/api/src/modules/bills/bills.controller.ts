@@ -5,6 +5,7 @@ import {
     Patch,
     Delete,
     Body,
+    Headers,
     Param,
     Query,
     HttpCode,
@@ -25,8 +26,12 @@ export class BillsController {
 
     @Post()
     @HttpCode(HttpStatus.CREATED)
-    create(@User('id') userId: string, @Body() createBillDto: CreateBillDto) {
-        return this.billsService.create(userId, createBillDto);
+    create(
+        @User('id') userId: string,
+        @Body() createBillDto: CreateBillDto,
+        @Headers('idempotency-key') key?: string,
+    ) {
+        return this.billsService.create(userId, createBillDto, key);
     }
 
     @Get()
