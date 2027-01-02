@@ -170,3 +170,57 @@ test('creates a scheduled bill from the web form and keeps inputs after a failed
     frequency: 'monthly', categoryId: 'utilities', categoryLabel: 'Faturalar',
   })
 })
+
+test('edits a bill on mobile and retries only changed fields', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await seedAuthenticatedSession(page)
+  await mockAppRoutes(page)
+  let bill = {
+    ...defaultUpcomingBills[0],
+    amount: 160.125,
+    currency: 'EUR',
+    dueDate: '2027-02-28T00:00:00.000Z',
+    frequency: 'monthly',
+    categoryId: 'custom-utilities',
+    categoryLabel: 'Ev faturaları',
+  }
+  const requests: unknown[] = []
+  await page.route((url) => /^\/(?:api\/)?bills\/bill-1$/.test(url.pathname), async (route) => {
+    if (route.request().method() === 'PATCH') {
+      const changes = route.request().postDataJSON()
+      requests.push(changes)
+      if (requests.length === 1) return route.fulfill({ status: 503, json: {} })
+      bill = { ...bill, ...changes }
+    }
+    return route.fulfill({ json: bill })
+  })
+
+  await page.goto('/dashboard/bills/bill-1')
+  await page.getByRole('link', { name: 'Faturayı düzenle' }).click()
+  const form = page.getByRole('form', { name: 'Faturayı düzenle' })
+  await expect(form.getByLabel('Fatura adı')).toHaveValue(bill.name)
+  await expect(form.getByLabel('Tutar')).toHaveValue('160.125')
+  await expect(form.getByLabel('Para birimi')).toHaveValue('EUR')
+  await expect(form.getByLabel('Son ödeme tarihi')).toHaveValue('2027-02-28')
+  await expect(form.getByLabel('Tekrar sıklığı')).toHaveValue('monthly')
+  await expect(form.getByLabel('Kategori')).toHaveValue('custom-utilities')
+
+  await form.getByRole('button', { name: 'Faturayı kaydet' }).click()
+  await expect(page).toHaveURL(/\/dashboard\/bills\/bill-1$/)
+  expect(requests).toHaveLength(0)
+  await page.getByRole('link', { name: 'Faturayı düzenle' }).click()
+
+  const name = form.getByLabel('Fatura adı')
+  await name.fill('Güncel elektrik faturası')
+  await form.getByRole('button', { name: 'Faturayı kaydet' }).click()
+  await expect(form.getByRole('alert')).toHaveText('Değişiklikler kaydedilemedi. Tekrar deneyin.')
+  await expect(name).toHaveValue('Güncel elektrik faturası')
+  await form.getByRole('button', { name: 'Faturayı kaydet' }).click()
+  await expect(page).toHaveURL(/\/dashboard\/bills\/bill-1$/)
+  await expect(page.getByRole('heading', { name: 'Güncel elektrik faturası' })).toBeVisible()
+  await expect(page.getByText('Ev faturaları')).toBeVisible()
+  expect(requests).toEqual([
+    { name: 'Güncel elektrik faturası' },
+    { name: 'Güncel elektrik faturası' },
+  ])
+})

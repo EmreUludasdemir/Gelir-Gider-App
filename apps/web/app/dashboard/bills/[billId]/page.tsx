@@ -21,13 +21,13 @@ function BillDetail({ billId }: { billId: string }) {
   const [saveError, setSaveError] = useState(false)
   const [saved, setSaved] = useState(false)
   const { mutate: mutateRelated } = useSWRConfig()
-  const validId = !!billDetailPath(billId)
+  const detailPath = billDetailPath(billId)
   const { data: bill, error, isValidating, mutate } = useSWR<Bill, ApiError>(
-    validId ? `/bills/${billId}` : null,
+    detailPath ? `/bills/${billId}` : null,
     fetcher,
     { shouldRetryOnError: false },
   )
-  const missing = !validId || error?.status === 404
+  const missing = !detailPath || error?.status === 404
 
   async function confirmPaymentStatus() {
     if (!bill || bill.isPaid || saving) return
@@ -57,6 +57,11 @@ function BillDetail({ billId }: { billId: string }) {
       <h1 className="break-words font-display text-3xl font-semibold tracking-tight text-foreground">
         {!error && bill ? bill.name : (tr ? 'Fatura ayrıntıları' : 'Bill details')}
       </h1>
+      {!error && bill && detailPath && (
+        <Link href={`${detailPath}/edit`} className="inline-flex min-h-11 items-center font-medium text-primary underline">
+          {tr ? 'Faturayı düzenle' : 'Edit bill'}
+        </Link>
+      )}
       <section aria-label={tr ? 'Fatura bilgileri' : 'Bill information'}
         className="rounded-2xl border border-border bg-card p-5"
       >

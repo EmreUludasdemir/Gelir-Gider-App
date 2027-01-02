@@ -839,12 +839,21 @@ export interface Bill {
   updatedAt?: string;
 }
 
-export const createBill = (data: Pick<Bill, 'name' | 'amount' | 'currency' | 'dueDate' | 'categoryId' | 'categoryLabel'> & {
+export type CreateBillInput = Pick<Bill, 'name' | 'amount' | 'currency' | 'dueDate' | 'categoryId' | 'categoryLabel'> & {
   frequency: BillFrequency;
-}, key: string) => fetchApi<Bill>('/bills', {
+};
+
+export type BillChanges = Partial<Omit<CreateBillInput, 'currency'>>;
+
+export const createBill = (data: CreateBillInput, key: string) => fetchApi<Bill>('/bills', {
   method: 'POST',
   body: JSON.stringify(data),
   headers: { 'Idempotency-Key': key },
+});
+
+export const updateBill = (id: string, data: BillChanges) => fetchApi<Bill>(`/bills/${id}`, {
+  method: 'PATCH',
+  body: JSON.stringify(data),
 });
 
 export const getUpcomingBills = (days: number = 14) =>
