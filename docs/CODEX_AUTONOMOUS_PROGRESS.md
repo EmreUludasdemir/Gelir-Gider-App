@@ -298,3 +298,12 @@
 - The web form reuses its key for the same normalized inputs while the form remains open. Reloading or leaving the form starts a new request identity.
 - Reviewed [Stripe's idempotent request guide](https://docs.stripe.com/api/idempotent_requests) and [Prisma's unique-constraint handling](https://www.prisma.io/docs/orm/v6/prisma-client/debugging-and-troubleshooting/handling-exceptions-and-errors).
 - Validation covers legacy requests, concurrent PostgreSQL writes, payload conflicts, retry after deletion, and key reuse in the web flow. Next priority is editing existing bills from the web detail view.
+
+## 2027-01-02 — Edit bills from the web detail page (BG-005)
+
+- Continued from [draft PR #48](https://github.com/EmreUludasdemir/Gelir-Gider-App/pull/48) after its [CI/CD](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/53059808735) and [E2E](https://github.com/EmreUludasdemir/Gelir-Gider-App/actions/runs/53059808814) checks passed. Reviewed the README, roadmap, backlog and bill update contract.
+- The web detail page links to a prefilled form for name, amount, due date, recurrence and category. Bill creation shares the same form. The edit submits only changed fields, preserving existing recurrence dates and custom categories on unrelated changes. Currency is read-only because the update endpoint does not accept it.
+- Failed saves retain the draft. Successful saves refresh the bill detail and related views. Submitting an unchanged form returns to the detail without a write.
+- Reviewed [YNAB's scheduled transaction editing guidance](https://support.ynab.com/en_us/editing-and-deleting-scheduled-transactions-a-guide-Skru9yNJo?mobile-help=true).
+- Web lint, the production TypeScript build and 45 unit tests passed. The focused Playwright suite includes a 320 px edit scenario covering existing values, unchanged submissions, a failed save and retry. The browser suite runs on GitHub Actions.
+- Next priority is support for reviewing and correcting bill reminders and notes from the web form.
